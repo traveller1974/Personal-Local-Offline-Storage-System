@@ -5,7 +5,7 @@
 
 - [x] stage0 冻结规格
 - [x] stage1 骨架与数据层（2026-12-16 起拆小步 Gemini 跑：1a骨架 1bModels/Migration 1cStockService/Queries 1dMaintenance/RecognitionMemory/ProductTerms 1e合并Stock.Tests 1f合并Recognition.Tests删DesktopHarness 1g收尾验收；每步标记 stage1x: DONE）
-- [ ] stage2 库存与手工业务（Muse 直接做：2a schema v3 2b Domain初衷功能 2c WPF界面 2d 删旧Desktop/SharedUi 2e 收尾）
+- [ ] stage2 库存与手工业务
 - [ ] stage3 照片与识别（含成本/千问专项）
 - [ ] stage4 导出与设置
 - [ ] stage5 打包与收尾
@@ -41,5 +41,5 @@ stage1f: DONE
 - 2026-12-16 Muse 直接做 stage1g：全量测试 281/281 全绿；删已合并旧测试项目与 DesktopHarness，旧 Stock.Core/Stock.Recognition 标注待删（Desktop/Lab 仍引用，阶段2/3删）；LOC 新结构 3,345（≤3,771）/全仓 9,572（新旧双份并存，阶段5达标）；STAGE_REPORT.md 已更新。
 stage1g: DONE
 stage1: DONE
-- 2026-12-16 Muse 直接做 stage2a：schema v3 增量迁移（Product 加 Note/PhotoPath/MissingCount/MissingNote/FitModels，StockBalance 去非负CHECK改 Domain 按类型把关：成车/电池/充电器硬拦、配件警告放行；v2 保护备份后迁移，备份 manifest 升 v3 且兼容读 v1/v2、含货品照片）；测试 281/281。
-stage2a: DONE
+- 2026-12-16 Muse 直接做 stage2b：Domain 初衷功能 Domain.cs（QuickProducts常用置顶速查/LowStock、SellOne 3秒卖出+警告、UndoDocument撤销、AdjustStock盘点填实数记原因、SetMissingMark缺件参考标记、CreateAccessory配件宽松建档、RememberFitModel适配车型记一次、SetProductPhoto、PurchaseNewProduct手工进货新建）；新增 Stage2Tests 7个，测试 288/288。
+stage2b: DONE
