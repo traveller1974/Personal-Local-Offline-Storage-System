@@ -13,7 +13,7 @@ public sealed partial class StockService
 
     public StockService(string directory, IClock? clock = null, Action<string>? faultInjector = null)
     {
-        DataDirectory = Path.GetFullPath(directory); this.clock = clock ?? new SystemClock(); FaultInjector=faultInjector;
+        DataDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)); this.clock = clock ?? new SystemClock(); FaultInjector=faultInjector;
         Directory.CreateDirectory(DataDirectory); Directory.CreateDirectory(Path.Combine(DataDirectory, "photos"));
         Initialize(); ValidateIntegrity();
     }

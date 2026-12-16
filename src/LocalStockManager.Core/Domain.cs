@@ -88,10 +88,17 @@ public sealed partial class StockService
             using var cn = Connect(); using var tx = cn.BeginTransaction();
             var old = ExistingSubmission(cn, tx, key);
             if (old != null) return Convert.ToInt64(Scalar(cn, tx, "SELECT ProductId FROM DocumentLine WHERE DocumentId=$id LIMIT 1", ("$id", old)));
-            Run(cn, tx, """
-                INSERT INTO Product(Name,Spec,Unit,NameKey,SpecKey,Active,Type,Color,MaterialCode,Complete,ColorKey,CodeKey,LastUsed,Note,FitModels)
-                VALUES($n,'','件',$nk,'',1,'Accessory',NULL,NULL,0,'','',$d,$note,$fit)
-                """, ("$n", name), ("$nk", Rules.Identity(name)), ("$d", Rules.DateText(clock.Today)), ("$note", note.Trim()), ("$fit", fitModels.Trim()));
+            try
+            {
+                Run(cn, tx, """
+                    INSERT INTO Product(Name,Spec,Unit,NameKey,SpecKey,Active,Type,Color,MaterialCode,Complete,ColorKey,CodeKey,LastUsed,Note,FitModels)
+                    VALUES($n,'','件',$nk,'',1,'Accessory',NULL,NULL,0,'','',$d,$note,$fit)
+                    """, ("$n", name), ("$nk", Rules.Identity(name)), ("$d", Rules.DateText(clock.Today)), ("$note", note.Trim()), ("$fit", fitModels.Trim()));
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+            {
+                throw new BusinessException("已经有同型号的配件了，直接搜出来用就行（如果停用了请先启用）。");
+            }
             var id = Convert.ToInt64(Scalar(cn, tx, "SELECT last_insert_rowid()"));
             Run(cn, tx, "INSERT INTO StockBalance VALUES($id,0,0); INSERT INTO CarryForward VALUES($id,0,0)", ("$id", id));
             WriteDocument(cn, tx, DocumentKind.Opening, "期初", [new(ProductById(cn, tx, id), warehouse, store)], key);

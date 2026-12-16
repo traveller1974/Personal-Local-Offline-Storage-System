@@ -6,7 +6,7 @@ public sealed record LedgerRow(string Number,string OccurredAt,DocumentKind Kind
 public sealed partial class StockService
 {
     public bool HasPhotoHash(string hash)
-    {using var cn=Connect();return Convert.ToInt64(Scalar(cn,null,"SELECT COUNT(*) FROM Attachment WHERE instr(Metadata,$hash)>0",("$hash",hash)))>0;}
+    { lock (gate) { using var cn = Connect(); return Convert.ToInt64(Scalar(cn, null, "SELECT COUNT(*) FROM Attachment WHERE instr(Metadata,$hash)>0", ("$hash", hash))) > 0; } }
     private const string LineColumns="l.ProductId,l.Name,l.Spec,l.Unit,l.Quantity,l.WarehouseDelta,l.StoreDelta,l.LineOrder,l.PhotoOrder,l.OriginalOrder,l.Type,l.Color,l.MaterialCode,l.Marker,l.RawUnit,l.RawName,l.ReviewNote";
     private static DocumentLine ReadLine(SqliteDataReader r)=>new(r.GetInt64(0),r.GetString(1),r.GetString(2),r.GetString(3),r.GetInt64(4),r.GetInt64(5),r.GetInt64(6),r.GetInt32(7),r.GetInt32(8),r.GetString(9),Enum.Parse<ProductType>(r.GetString(10)),r.IsDBNull(11)?null:r.GetString(11),r.IsDBNull(12)?null:r.GetString(12),r.GetString(13),r.GetString(14),r.GetString(15),r.GetString(16));
     private static string IdentityWhere(string alias,ProductFilter? f,List<(string Key,object? Value)> args)

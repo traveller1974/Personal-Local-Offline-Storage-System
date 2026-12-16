@@ -11,12 +11,35 @@ namespace LocalStockManager.Platform;
 /// 不用 OpenCvSharp：自动找表格降级为手工框选/四角，父母对着照片拖就行。</summary>
 public static class ImagePrep
 {
-    public static BitmapImage Load(string path)
+    public static BitmapSource Load(string path)
     {
+        var full = Path.GetFullPath(path);
         var image = new BitmapImage();
-        image.BeginInit(); image.UriSource = new Uri(Path.GetFullPath(path));
+        image.BeginInit(); image.UriSource = new Uri(full);
         image.CacheOption = BitmapCacheOption.OnLoad; image.EndInit(); image.Freeze();
-        return image;
+        // 手机拍的照片常带 EXIF 旋转标记，按标记转正免得父母每次手动转。
+        var angle = ReadExifRotation(full);
+        if (angle == 0) return image;
+        var rotated = new TransformedBitmap(image, new RotateTransform(angle));
+        rotated.Freeze();
+        return rotated;
+    }
+
+    private static int ReadExifRotation(string fullPath)
+    {
+        try
+        {
+            using var stream = File.OpenRead(fullPath);
+            var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+            if (decoder.Frames.Count > 0 && decoder.Frames[0].Metadata is BitmapMetadata meta &&
+                meta.ContainsQuery("/app1/ifd/{ushort=274}") &&
+                meta.GetQuery("/app1/ifd/{ushort=274}") is ushort orientation)
+            {
+                return orientation switch { 3 => 180, 6 => 90, 8 => 270, _ => 0 };
+            }
+        }
+        catch { /* 读不到方向信息就按原图显示 */ }
+        return 0;
     }
 
     public static void SaveJpeg(BitmapSource source, string path, int quality = RecognitionPolicy.JpegQuality)
@@ -75,6 +98,7 @@ public static class ImagePrep
         double Edge(Point a, Point b) => Math.Sqrt(Math.Pow(a.X - b.X, 2) + Math.Pow(a.Y - b.Y, 2));
         var width = Math.Clamp((int)((Edge(corners[0], corners[1]) + Edge(corners[3], corners[2])) / 2), 1, RecognitionPolicy.MaxLongEdge);
         var height = Math.Clamp((int)((Edge(corners[0], corners[3]) + Edge(corners[1], corners[2])) / 2), 1, RecognitionPolicy.MaxLongEdge);
+        if (width < 20 || height < 20) throw new BusinessException("四个角点得太近了，请重新点表格外围的四个角。");
         var bgra = new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
         var stride = bgra.PixelWidth * 4; var pixels = new byte[stride * bgra.PixelHeight];
         bgra.CopyPixels(pixels, stride, 0);

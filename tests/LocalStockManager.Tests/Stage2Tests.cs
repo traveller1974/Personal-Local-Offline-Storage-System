@@ -61,6 +61,15 @@ public sealed class Stage2Tests : IDisposable
         var id = service.CreateAccessory("后视镜", "左边", warehouse: 2, key: Key());
         service.RememberFitModel(id, "小龟王"); service.RememberFitModel(id, "小龟王"); service.RememberFitModel(id, "迅鹰");
         Assert.Equal("小龟王、迅鹰", P(id).FitModels); Assert.Equal("左边", P(id).Note);
+        Assert.Throws<BusinessException>(() => service.CreateAccessory("后视镜", key: Key()));
+    }
+    [Fact] public void TrailingSeparatorInDataDirectoryStillCreatesSiblingBackups()
+    {
+        var svc = new StockService(Path.Combine(root, "Data2") + Path.DirectorySeparatorChar, clock);
+        svc.CreateProduct("螺丝", "M8", "件", 5, 0, Key());
+        var auto = svc.AutoBackupIfDue();
+        Assert.NotNull(auto);
+        Assert.DoesNotContain(Path.Combine(root, "Data2"), auto!);
     }
     [Fact] public void PurchaseNewAndLowStock()
     {

@@ -1,27 +1,87 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LocalStockManager.Core;
 
 namespace LocalStockManager.ViewModels;
 
+public sealed record DocumentListItem(DocumentRecord Record, string Text)
+{
+    public override string ToString() => Text;
+}
+
 public sealed partial class MainViewModel(StockService service) : ObservableObject
 {
     public StockService Service { get; } = service;
     public ObservableCollection<Product> Products { get; } = [];
-    public ObservableCollection<string> Documents { get; } = [];
+    public ObservableCollection<DocumentListItem> Documents { get; } = [];
     public ObservableCollection<string> Summary { get; } = [];
 
     [ObservableProperty] private string _search = "";
+    [ObservableProperty] private bool _onlyLowStock;
     [ObservableProperty] private Product? _selected;
-    [ObservableProperty] private string _status = "搜型号或颜色，点“卖出减1”就能记账。";
+    [ObservableProperty] private string _status = "搜型号或颜色，点“卖出减 1”就能记账。";
     [ObservableProperty] private string _lastDocumentId = "";
+    [ObservableProperty] private bool _isEmptyLibrary;
+    [ObservableProperty] private string _selectedSummary = "点选上面任意一行货品，就能卖出、调拨或盘点。";
+
     [ObservableProperty] private string _querySearch = "";
     [ObservableProperty] private int _presetIndex;
+    [ObservableProperty] private bool _includeAdjustmentInQuery;
+    [ObservableProperty] private DocumentListItem? _selectedDocument;
+    [ObservableProperty] private string _queryStatus = "左边是单据（最多显示 100 单），右边是分类汇总。";
 
     public string[] Presets { get; } = ["今天", "昨天", "最近7天", "上个月", "最近3个月", "最近6个月", "去年"];
+    public Func<Product, bool>? ConfirmPullFromStore { get; set; }
 
-    partial void OnSearchChanged(string value) => Refresh();
+    public bool HasSearch => !string.IsNullOrWhiteSpace(Search);
+    public bool HasQuerySearch => !string.IsNullOrWhiteSpace(QuerySearch);
+    public bool CanUndoLast => LastDocumentId.Length > 0;
+
+    partial void OnSearchChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasSearch));
+        Refresh();
+    }
+
+    partial void OnOnlyLowStockChanged(bool value) => Refresh();
+
+    partial void OnLastDocumentIdChanged(string value) => OnPropertyChanged(nameof(CanUndoLast));
+
+    partial void OnSelectedChanged(Product? value) => UpdateSelectedSummary();
+
+    partial void OnPresetIndexChanged(int value) => Query();
+
+    partial void OnIncludeAdjustmentInQueryChanged(bool value) => Query();
+
+    partial void OnQuerySearchChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasQuerySearch));
+        Query();
+    }
+
+    private void UpdateSelectedSummary()
+    {
+        if (Selected is not { } p)
+        {
+            SelectedSummary = "点选上面任意一行货品，就能卖出、调拨或盘点。";
+            return;
+        }
+        var extras = new List<string>();
+        if (p.MissingCount > 0)
+            extras.Add(p.MissingNote.Length > 0 ? $"缺件 {p.MissingCount}（{p.MissingNote}）" : $"缺件 {p.MissingCount}");
+        if (p.FitModels.Length > 0) extras.Add($"适配：{p.FitModels}");
+        if (p.Note.Length > 0) extras.Add($"备注：{p.Note}");
+        var extraText = extras.Count > 0 ? " ｜ " + string.Join(" · ", extras) : "";
+        SelectedSummary = $"当前选中：{p.Display} ｜ 仓库 {p.Warehouse} · 店面 {p.Store} · 一共 {p.Total}{p.Unit}{extraText}";
+    }
+
+    [RelayCommand]
+    private void ClearSearch() => Search = "";
+
+    [RelayCommand]
+    private void ClearQuerySearch() => QuerySearch = "";
 
     [RelayCommand]
     public void Refresh()
@@ -30,10 +90,23 @@ public sealed partial class MainViewModel(StockService service) : ObservableObje
         {
             var keep = Selected?.Id;
             Products.Clear();
-            foreach (var p in Service.QuickProducts(Search)) Products.Add(p);
+            var items = Service.QuickProducts(Search);
+            var filtered = OnlyLowStock ? items.Where(p => p.Total <= 1).ToList() : items;
+            foreach (var p in filtered) Products.Add(p);
+            IsEmptyLibrary = Products.Count == 0 && string.IsNullOrWhiteSpace(Search) && !OnlyLowStock;
             Selected = Products.FirstOrDefault(p => p.Id == keep) ?? Products.FirstOrDefault();
-            var low = Products.Count(p => p.Total <= 1);
-            Status = low > 0 ? $"有 {low} 种货只剩1件或没了，记得补货。" : $"共 {Products.Count} 种货，常用在最上面。";
+            UpdateSelectedSummary();
+            var low = items.Count(p => p.Total <= 1);
+            if (IsEmptyLibrary)
+                Status = "还没有录货品，可以先点下面的“拍照进货”或“放入示例假货练练手”。";
+            else if (OnlyLowStock)
+                Status = Products.Count > 0
+                    ? $"共 {Products.Count} 种快没货了（一共剩 1 件或 0 件），记得补货。"
+                    : "没有快没货的货品，所有货品库存都够。";
+            else
+                Status = low > 0
+                    ? $"共 {Products.Count} 种货（其中 {low} 种只剩 1 件或没了，已用浅黄底标出）。"
+                    : $"共 {Products.Count} 种货，最常卖的排在最上面。";
         }
         catch (BusinessException ex) { Status = ex.Message; }
     }
@@ -41,13 +114,22 @@ public sealed partial class MainViewModel(StockService service) : ObservableObje
     [RelayCommand]
     private void SellOne()
     {
-        if (Selected == null) { Status = "先点选一种货。"; return; }
+        if (Selected is not { } product) { Status = "先点选一种货。"; return; }
         try
         {
-            var result = Service.SellOne(Selected.Id, Guid.NewGuid().ToString("N"));
+            if (product.Warehouse < 1 && product.Store >= 1 && !product.AllowNegative)
+            {
+                if (ConfirmPullFromStore?.Invoke(product) != true)
+                {
+                    Status = "没卖出。仓库为 0，需要时可以先从店面调回仓库。";
+                    return;
+                }
+                Service.Transfer(product.Id, 1, warehouseToStore: false, Guid.NewGuid().ToString("N"));
+            }
+            var result = Service.SellOne(product.Id, Guid.NewGuid().ToString("N"));
             LastDocumentId = result.DocumentId;
             Refresh();
-            Status = result.Warning ?? $"已卖出1件：{result.Product.Display}，仓库还剩 {result.Product.Warehouse}。点错了就点“撤销上一笔”。";
+            Status = result.Warning ?? $"已卖出 1 {result.Product.Unit}：{result.Product.Display}，仓库还剩 {result.Product.Warehouse}。点错了就点“撤销上一笔”。";
         }
         catch (BusinessException ex) { Status = ex.Message; }
     }
@@ -59,29 +141,50 @@ public sealed partial class MainViewModel(StockService service) : ObservableObje
         try
         {
             Service.UndoDocument(LastDocumentId, Guid.NewGuid().ToString("N"));
-            LastDocumentId = ""; Refresh(); Status = "已撤销上一笔，库存恢复了。";
+            LastDocumentId = "";
+            Refresh();
+            Status = "已撤销上一笔，库存恢复了。";
         }
         catch (BusinessException ex) { Status = ex.Message; }
     }
 
     [RelayCommand]
-    private void Query()
+    public void Query()
     {
         try
         {
             var preset = (DatePreset)PresetIndex;
-            var (start, end) = Rules.Dates(preset, DateOnly.FromDateTime(DateTime.Now));
-            var filter = new QueryFilter(start, end, Search: QuerySearch);
+            var today = DateOnly.FromDateTime(DateTime.Now);
+            var (start, end) = Rules.Dates(preset, today);
+            var filter = new QueryFilter(start, end, Search: QuerySearch, Inventory: IncludeAdjustmentInQuery);
             Documents.Clear();
             foreach (var doc in Service.QueryPage(filter, 0, 100).Items)
-                Documents.Add($"{doc.Number} {Rules.KindName(doc.Kind)} {doc.Channel} " +
-                    string.Join("；", doc.Lines.Select(l => $"{l.Name} {l.Spec} {l.ColorText} ×{l.Quantity}")) +
-                    (doc.Status == RecordStatus.Voided ? "（已作废）" : ""));
+            {
+                var time = FormatTime(doc.OccurredAt, today);
+                var kind = Rules.KindName(doc.Kind);
+                var channel = doc.Channel.Length > 0 ? $"（{doc.Channel}）" : "";
+                var lines = string.Join("；", doc.Lines.Select(l => $"{l.Name} {l.Spec} {l.ColorText} ×{l.Quantity}".Trim()));
+                var voidMark = doc.Status == RecordStatus.Voided ? "【已作废】" : "";
+                var reason = doc.Reason.Length > 0 ? $"｜备注：{doc.Reason}" : "";
+                Documents.Add(new(doc, $"[{time}] {kind}{channel} {voidMark}｜ {lines}{reason}"));
+            }
             Summary.Clear();
             foreach (var row in Service.Summarize(new GroupFields(), ledger: filter))
-                Summary.Add($"{row.TypeText} {row.Name} {row.Spec} {row.Color} {row.KindText}{row.Channel} 共{row.Quantity}{row.Unit}");
-            if (Documents.Count == 0) Documents.Add("这段时间没有单据。");
+                Summary.Add($"{row.TypeText} {row.Name} {row.Spec} {row.Color}｜{row.KindText}（{row.Channel}）共 {row.Quantity} {row.Unit}");
+            QueryStatus = Documents.Count == 0
+                ? "这段时间没有查到单据。可以换个时间范围，或清空搜索框试试。"
+                : $"查到 {Documents.Count} 张单据（最多显示 100 张），右边是分类汇总。";
         }
-        catch (BusinessException ex) { Status = ex.Message; }
+        catch (BusinessException ex) { QueryStatus = ex.Message; }
+    }
+
+    private static string FormatTime(string occurredAt, DateOnly today)
+    {
+        if (!DateTimeOffset.TryParse(occurredAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var dto))
+            return occurredAt;
+        var local = dto.ToLocalTime();
+        var d = DateOnly.FromDateTime(local.DateTime);
+        var prefix = d == today ? "今天" : d == today.AddDays(-1) ? "昨天" : local.ToString("MM-dd", CultureInfo.InvariantCulture);
+        return $"{prefix} {local:HH:mm}";
     }
 }
