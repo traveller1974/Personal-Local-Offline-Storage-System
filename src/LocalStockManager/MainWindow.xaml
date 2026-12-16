@@ -1,9 +1,64 @@
 <Window x:Class="LocalStockManager.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="本地库存管理" Width="1100" Height="720" FontSize="18">
-    <!-- 阶段1占位：库存/手工业务界面在阶段2填充。 -->
-    <Grid>
-        <TextBlock Text="本地库存管理（重构中）" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="28" />
-    </Grid>
+        Title="本地库存管理" Width="1180" Height="760" MinWidth="900" MinHeight="560">
+    <TabControl FontSize="17">
+        <TabItem Header="库存">
+            <Grid Margin="16">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <DockPanel Grid.Row="0">
+                    <Button DockPanel.Dock="Right" Content="撤销上一笔" Command="{Binding UndoLastCommand}"/>
+                    <Button DockPanel.Dock="Right" Content="卖出减1" Style="{StaticResource Primary}" Command="{Binding SellOneCommand}"/>
+                    <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" ToolTip="搜型号、颜色、编码"/>
+                </DockPanel>
+                <WrapPanel Grid.Row="1" Margin="0,4,0,4">
+                    <Button Content="进货" Click="OnPurchase"/>
+                    <Button Content="出货" Click="OnSale"/>
+                    <Button Content="调拨" Click="OnTransfer"/>
+                    <Button Content="盘点" Click="OnAdjust"/>
+                    <Button Content="缺件标记" Click="OnMissing"/>
+                    <Button Content="新建货品" Click="OnNewProduct"/>
+                    <Button Content="配件建档" Click="OnNewAccessory"/>
+                    <Button Content="作废单据" Click="OnVoid"/>
+                    <Button Content="刷新" Command="{Binding RefreshCommand}"/>
+                </WrapPanel>
+                <DataGrid Grid.Row="2" ItemsSource="{Binding Products}" SelectedItem="{Binding Selected}">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="类型" Binding="{Binding TypeText}" Width="90" ElementStyle="{StaticResource CellText}"/>
+                        <DataGridTextColumn Header="名称/型号" Binding="{Binding Name}" Width="2*" ElementStyle="{StaticResource CellText}"/>
+                        <DataGridTextColumn Header="规格" Binding="{Binding Spec}" Width="3*" ElementStyle="{StaticResource CellText}"/>
+                        <DataGridTextColumn Header="颜色" Binding="{Binding ColorText}" Width="1.2*" ElementStyle="{StaticResource CellText}"/>
+                        <DataGridTextColumn Header="编码" Binding="{Binding MaterialCode}" Width="1.2*" ElementStyle="{StaticResource CellText}"/>
+                        <DataGridTextColumn Header="仓库" Binding="{Binding Warehouse}" Width="90" ElementStyle="{StaticResource CellNumber}"/>
+                        <DataGridTextColumn Header="店面" Binding="{Binding Store}" Width="90" ElementStyle="{StaticResource CellNumber}"/>
+                        <DataGridTextColumn Header="一共" Binding="{Binding Total}" Width="90" ElementStyle="{StaticResource CellNumber}"/>
+                        <DataGridTextColumn Header="缺件(参考)" Binding="{Binding MissingCount}" Width="110" ElementStyle="{StaticResource CellNumber}"/>
+                        <DataGridTextColumn Header="备注" Binding="{Binding Note}" Width="1.5*" ElementStyle="{StaticResource CellText}"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+                <TextBlock Grid.Row="3" Text="{Binding Status}" TextWrapping="Wrap" Margin="0,10,0,0" FontSize="18"/>
+            </Grid>
+        </TabItem>
+        <TabItem Header="查单据">
+            <Grid Margin="16">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <DockPanel Grid.Row="0">
+                    <ComboBox DockPanel.Dock="Left" Width="180" ItemsSource="{Binding Presets}" SelectedIndex="{Binding PresetIndex}" Margin="0,0,8,8"/>
+                    <Button DockPanel.Dock="Right" Content="查询" Style="{StaticResource Primary}" Command="{Binding QueryCommand}"/>
+                    <TextBox Text="{Binding QuerySearch, UpdateSourceTrigger=PropertyChanged}" ToolTip="搜型号、颜色、编码"/>
+                </DockPanel>
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+                    <ListBox Grid.Column="0" ItemsSource="{Binding Documents}" FontSize="16" Margin="0,0,8,0"/>
+                    <ListBox Grid.Column="1" ItemsSource="{Binding Summary}" FontSize="16"/>
+                </Grid>
+                <TextBlock Grid.Row="2" Text="左边是单据（最多100单），右边是分类汇总。" Margin="0,10,0,0" Foreground="{StaticResource Muted}"/>
+            </Grid>
+        </TabItem>
+    </TabControl>
 </Window>

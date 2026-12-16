@@ -41,5 +41,5 @@ stage1f: DONE
 - 2026-12-16 Muse 直接做 stage1g：全量测试 281/281 全绿；删已合并旧测试项目与 DesktopHarness，旧 Stock.Core/Stock.Recognition 标注待删（Desktop/Lab 仍引用，阶段2/3删）；LOC 新结构 3,345（≤3,771）/全仓 9,572（新旧双份并存，阶段5达标）；STAGE_REPORT.md 已更新。
 stage1g: DONE
 stage1: DONE
-- 2026-12-16 Muse 直接做 stage2b：Domain 初衷功能 Domain.cs（QuickProducts常用置顶速查/LowStock、SellOne 3秒卖出+警告、UndoDocument撤销、AdjustStock盘点填实数记原因、SetMissingMark缺件参考标记、CreateAccessory配件宽松建档、RememberFitModel适配车型记一次、SetProductPhoto、PurchaseNewProduct手工进货新建）；新增 Stage2Tests 7个，测试 288/288。
-stage2b: DONE
+- 2026-12-16 Muse 直接做 stage2c：WPF 界面重写精简（Themes/Theme.xaml 蓝灰大字主题、MainWindow 首页速查+卖出减1/撤销+库存列表长规格换行列宽自适应、查单据页分页100+分类汇总、Views/Dialogs 手工进货/出货/调拨/盘点/缺件标记/新建货品/配件建档/作废弹窗、MVVM CommunityToolkit.Mvvm 8.4.0、无 smoke 入口）；Linux EnableWindowsTargeting 交叉编译通过，运行待 Windows 验收。
+stage2c: DONE
