@@ -62,3 +62,5 @@ stage4a: DONE
 stage4b: DONE
 - 2026-12-16 Muse 直接做 stage4c 收尾：全量测试 305/305，WPF 交叉编译通过，源码无硬编码密钥；LOC 5,554（基线7,543目标≤3,771，阶段5精简）；STAGE_REPORT.md 已更新。未真实调用付费API，未push。
 stage4: DONE
+- 2026-12-16 Muse 直接做 stage5a：新增 .github/workflows/release.yml（windows-latest/.NET11/构建+测试+self-contained win-x64 publish+zip+SHA-256，tag 触发上传 Release，只写文件未触发）；scripts 只留重写后的 build.ps1（删其余16个旧脚本）；删 installer/（NSIS）、licenses/ 全量清单、docs/验证证据；THIRD-PARTY-NOTICES.md 只列实际依赖；版本号升 2.0.0-dev。
+stage5a: DONE
