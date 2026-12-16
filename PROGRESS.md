@@ -32,3 +32,5 @@ stage1a: DONE
 stage1b: DONE
 - 2026-12-16 Muse 直接做 stage1c：StockService/Queries 迁入新 Core，业务规则不变（五元组/双位置/出货渠道必填只扣仓库/调拨/作废整单回滚/不允许负库存/汇总排除作废）；与 Migration 同为 partial 类，尚差 Maintenance/RecognitionMemory 的 5 个符号，1d 迁入后闭合构建。
 stage1c: DONE
+- 2026-12-16 Muse 直接做 stage1d：Maintenance/RecognitionMemory/ProductTerms/ExcelExporter 迁入新 Core；RecognitionMemory 依赖识别类型，按目标结构把 Stock.Recognition 全部文件迁入 Core/Recognition（命名空间 LocalStockManager.Core.Recognition）及 Core 识别包装层 QwenRecognition/InvoiceParser/RecognitionProductMatching，阶段3再重写精简；Core build 通过（仅 NU1903 既有依赖漏洞警告）。
+stage1d: DONE
