@@ -24,3 +24,4 @@
 - 2026-12-16 阶段0由 Muse 直接完成（Gemini/Vertex 连续429，用户选定）：docs/重构规格冻结.md 已写，LOC 基线复核 7,543 一致，未改业务代码。
 stage0: DONE
 - 2026-12-16 协调者：阶段1拆为 1a–1g 小步（stage1a.txt–stage1g.txt + run-step.sh），一次只跑一小步、每步提交存档，避 Vertex 429 长调用。
+- 2026-12-16 11:56 CST 定时续跑 stage1a（拆小步首跑）：仍 Vertex 429（3 次尝试均 RESOURCE_EXHAUSTED），无代码改动，静默等下个周期。
