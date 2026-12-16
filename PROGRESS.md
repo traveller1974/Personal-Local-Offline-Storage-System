@@ -7,7 +7,7 @@
 - [x] stage1 骨架与数据层（2026-12-16 起拆小步 Gemini 跑：1a骨架 1bModels/Migration 1cStockService/Queries 1dMaintenance/RecognitionMemory/ProductTerms 1e合并Stock.Tests 1f合并Recognition.Tests删DesktopHarness 1g收尾验收；每步标记 stage1x: DONE）
 - [x] stage2 库存与手工业务
 - [x] stage3 照片与识别（含成本/千问专项）
-- [ ] stage4 导出与设置
+- [x] stage4 导出与设置
 - [ ] stage5 打包与收尾
 
 ## 日志
@@ -60,3 +60,5 @@ stage3: DONE
 stage4a: DONE
 - 2026-12-16 Muse 直接做 stage4b：更多设置窗口（次要入口：识别服务/密钥DPAPI/地址/补充开关默认关/缓存清除/纠错记忆开关查看停用导出补记/预配置导入提示删文件；导出库存与近3月单据可取消失败不覆盖、手动备份、恢复前自动备份且确认不合并、诊断包；示例数据放入清空、首单陪练说明）；启动自动备份失败不挡记账；WPF交叉编译通过，运行待Windows验收。
 stage4b: DONE
+- 2026-12-16 Muse 直接做 stage4c 收尾：全量测试 305/305，WPF 交叉编译通过，源码无硬编码密钥；LOC 5,554（基线7,543目标≤3,771，阶段5精简）；STAGE_REPORT.md 已更新。未真实调用付费API，未push。
+stage4: DONE
