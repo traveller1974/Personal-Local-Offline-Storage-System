@@ -4,7 +4,7 @@
 模型：gemini-4-hydrogen 普通档。撞 429 退避续跑，先读本文件与 git log，不重做已提交步骤。
 
 - [x] stage0 冻结规格
-- [ ] stage1 骨架与数据层
+- [ ] stage1 骨架与数据层（2026-12-16 起拆小步 Gemini 跑：1a骨架 1bModels/Migration 1cStockService/Queries 1dMaintenance/RecognitionMemory/ProductTerms 1e合并Stock.Tests 1f合并Recognition.Tests删DesktopHarness 1g收尾验收；每步标记 stage1x: DONE）
 - [ ] stage2 库存与手工业务
 - [ ] stage3 照片与识别（含成本/千问专项）
 - [ ] stage4 导出与设置
@@ -23,3 +23,4 @@
 - 2026-12-16 09:48 CST 定时续跑 stage0：仍 Vertex 429（4 次尝试均 RESOURCE_EXHAUSTED），无代码改动，静默等下个周期。
 - 2026-12-16 阶段0由 Muse 直接完成（Gemini/Vertex 连续429，用户选定）：docs/重构规格冻结.md 已写，LOC 基线复核 7,543 一致，未改业务代码。
 stage0: DONE
+- 2026-12-16 协调者：阶段1拆为 1a–1g 小步（stage1a.txt–stage1g.txt + run-step.sh），一次只跑一小步、每步提交存档，避 Vertex 429 长调用。
