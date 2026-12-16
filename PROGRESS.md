@@ -36,3 +36,5 @@ stage1c: DONE
 stage1d: DONE
 - 2026-12-16 Muse 直接做 stage1e：Stock.Tests 全部 10 文件+Fixtures/v1.sql 合并入 LocalStockManager.Tests（命名空间/引用改新 Core），核心规则覆盖不删减；dotnet test 158/158 通过（含骨架冒烟1个）。
 stage1e: DONE
+- 2026-12-16 Muse 直接做 stage1f：Recognition.Tests 6文件合并入 LocalStockManager.Tests/Recognition（子命名空间）；同名 QwenTests/RecognitionCompatibilityTests 已逐方法对账：方法集相同，仅入口不同（1e版测 Core 包装层 ProductType/BusinessException，1f版测共享层 RecognitionProductType/RecognitionException），两份都保留改名 QwenSharedTests/RecognitionCompatibilitySharedTests；删除 tests/Stock.DesktopHarness（WPF性能探针，无DPAPI覆盖，DPAPI仍在旧Desktop的DesktopSmoke，待Windows验收）；dotnet test 281/281 通过。
+stage1f: DONE
