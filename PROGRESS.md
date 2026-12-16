@@ -30,3 +30,5 @@ stage0: DONE
 stage1a: DONE
 - 2026-12-16 Muse 直接做 stage1b：Models/Migration 迁入新 Core（命名空间 LocalStockManager.Core），schema v2/user_version/WAL/外键/v1→v2保护备份迁移/未知schema拒绝打开行为不变；旧 Stock.Core 保留待删；Core build 通过。
 stage1b: DONE
+- 2026-12-16 Muse 直接做 stage1c：StockService/Queries 迁入新 Core，业务规则不变（五元组/双位置/出货渠道必填只扣仓库/调拨/作废整单回滚/不允许负库存/汇总排除作废）；与 Migration 同为 partial 类，尚差 Maintenance/RecognitionMemory 的 5 个符号，1d 迁入后闭合构建。
+stage1c: DONE
