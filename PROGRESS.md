@@ -3,7 +3,7 @@
 分支 refactor/v2，基线 f9767c7，LOC 基线 7,543（src+tests .cs+.xaml），目标 ≤3,771。
 模型：gemini-4-hydrogen 普通档。撞 429 退避续跑，先读本文件与 git log，不重做已提交步骤。
 
-- [ ] stage0 冻结规格
+- [x] stage0 冻结规格
 - [ ] stage1 骨架与数据层
 - [ ] stage2 库存与手工业务
 - [ ] stage3 照片与识别（含成本/千问专项）
@@ -21,3 +21,5 @@
 - 2026-12-16 01:20 CST 定时续跑 stage0：仍 Vertex 429（4 次尝试均 RESOURCE_EXHAUSTED），无代码改动，静默等下个周期。
 - 2026-12-16 06:48 CST 定时续跑 stage0：仍 Vertex 429（4 次尝试均 RESOURCE_EXHAUSTED），无代码改动，静默等下个周期。
 - 2026-12-16 09:48 CST 定时续跑 stage0：仍 Vertex 429（4 次尝试均 RESOURCE_EXHAUSTED），无代码改动，静默等下个周期。
+- 2026-12-16 阶段0由 Muse 直接完成（Gemini/Vertex 连续429，用户选定）：docs/重构规格冻结.md 已写，LOC 基线复核 7,543 一致，未改业务代码。
+stage0: DONE
