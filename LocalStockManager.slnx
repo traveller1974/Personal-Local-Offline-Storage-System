@@ -9,7 +9,5 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/LocalStockManager.Tests/LocalStockManager.Tests.csproj" />
-    <Project Path="tests/Stock.Tests/Stock.Tests.csproj" />
-    <Project Path="tests/Stock.Recognition.Tests/Stock.Recognition.Tests.csproj" />
   </Folder>
 </Solution>

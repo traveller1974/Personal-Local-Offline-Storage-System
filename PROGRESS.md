@@ -4,7 +4,7 @@
 模型：gemini-4-hydrogen 普通档。撞 429 退避续跑，先读本文件与 git log，不重做已提交步骤。
 
 - [x] stage0 冻结规格
-- [ ] stage1 骨架与数据层（2026-12-16 起拆小步 Gemini 跑：1a骨架 1bModels/Migration 1cStockService/Queries 1dMaintenance/RecognitionMemory/ProductTerms 1e合并Stock.Tests 1f合并Recognition.Tests删DesktopHarness 1g收尾验收；每步标记 stage1x: DONE）
+- [x] stage1 骨架与数据层（2026-12-16 起拆小步 Gemini 跑：1a骨架 1bModels/Migration 1cStockService/Queries 1dMaintenance/RecognitionMemory/ProductTerms 1e合并Stock.Tests 1f合并Recognition.Tests删DesktopHarness 1g收尾验收；每步标记 stage1x: DONE）
 - [ ] stage2 库存与手工业务
 - [ ] stage3 照片与识别（含成本/千问专项）
 - [ ] stage4 导出与设置
@@ -38,3 +38,6 @@ stage1d: DONE
 stage1e: DONE
 - 2026-12-16 Muse 直接做 stage1f：Recognition.Tests 6文件合并入 LocalStockManager.Tests/Recognition（子命名空间）；同名 QwenTests/RecognitionCompatibilityTests 已逐方法对账：方法集相同，仅入口不同（1e版测 Core 包装层 ProductType/BusinessException，1f版测共享层 RecognitionProductType/RecognitionException），两份都保留改名 QwenSharedTests/RecognitionCompatibilitySharedTests；删除 tests/Stock.DesktopHarness（WPF性能探针，无DPAPI覆盖，DPAPI仍在旧Desktop的DesktopSmoke，待Windows验收）；dotnet test 281/281 通过。
 stage1f: DONE
+- 2026-12-16 Muse 直接做 stage1g：全量测试 281/281 全绿；删已合并旧测试项目与 DesktopHarness，旧 Stock.Core/Stock.Recognition 标注待删（Desktop/Lab 仍引用，阶段2/3删）；LOC 新结构 3,345（≤3,771）/全仓 9,572（新旧双份并存，阶段5达标）；STAGE_REPORT.md 已更新。
+stage1g: DONE
+stage1: DONE
