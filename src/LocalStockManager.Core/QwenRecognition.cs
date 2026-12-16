@@ -15,11 +15,9 @@ public sealed record RecognitionResult(IReadOnlyList<RecognizedRow> Rows, IReadO
     public string Provider { get; init; } = "";
     public string PromptVersion { get; init; } = "";
 }
-public sealed record TextRegion(string Text, double CenterX, double CenterY, double Width, double Height, double Angle);
 public interface IRecognitionService
 {
     Task<RecognitionResult> RecognizeAsync(string confirmedImage, CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<TextRegion>> LocateAsync(string confirmedImage, CancellationToken cancellationToken = default);
 }
 public sealed record QwenConfiguration(string ApiKey, string Endpoint, string Workspace = "")
 {
@@ -43,22 +41,12 @@ public sealed class QwenRecognitionService(HttpClient client, QwenConfiguration 
         try { return RecognitionMapping.Map(await Create().RecognizeAsync(confirmedImage, cancellationToken)); }
         catch (Shared.RecognitionException ex) { throw new BusinessException(ex.Message); }
     }
-    public async Task<IReadOnlyList<TextRegion>> LocateAsync(string confirmedImage, CancellationToken cancellationToken = default)
-    {
-        try { return (await Create().LocateAsync(confirmedImage, cancellationToken)).Select(r => new TextRegion(r.Text, r.CenterX, r.CenterY, r.Width, r.Height, r.Angle)).ToArray(); }
-        catch (Shared.RecognitionException ex) { throw new BusinessException(ex.Message); }
-    }
 }
 public sealed class ProviderRecognitionService(HttpClient client, Shared.RecognitionConfiguration configuration, Shared.RecognitionContext? context = null) : IRecognitionService
 {
     public async Task<RecognitionResult> RecognizeAsync(string confirmedImage, CancellationToken cancellationToken = default)
     {
         try { return RecognitionMapping.Map(await Shared.RecognitionProviderFactory.Create(client, configuration, context).RecognizeAsync(confirmedImage, cancellationToken)); }
-        catch (Shared.RecognitionException ex) { throw new BusinessException(ex.Message); }
-    }
-    public async Task<IReadOnlyList<TextRegion>> LocateAsync(string confirmedImage, CancellationToken cancellationToken = default)
-    {
-        try { return (await Shared.RecognitionProviderFactory.Create(client, configuration, context).LocateAsync(confirmedImage, cancellationToken)).Select(r => new TextRegion(r.Text, r.CenterX, r.CenterY, r.Width, r.Height, r.Angle)).ToArray(); }
         catch (Shared.RecognitionException ex) { throw new BusinessException(ex.Message); }
     }
 }

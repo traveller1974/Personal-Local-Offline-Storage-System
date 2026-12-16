@@ -66,3 +66,5 @@ stage4: DONE
 stage5a: DONE
 - 2026-12-16 Muse 直接做 stage5b：README/使用说明/已知限制更新到 2.0.0-dev 重构版（已知限制如实列 Windows 未验收项与识别实测现状）；新增 docs/给爸妈的操作说明.md 一页图文（截图占位待实机替换，含预配置/示例练手/首单陪练）。
 stage5b: DONE
+- 2026-12-16 Muse 直接做 stage5c 去重精简：删与包装层测试逐方法相同（仅命名空间/异常与枚举类型不同）的共享层重复测试 QwenSharedTests、RecognitionCompatibilitySharedTests 及占位 SmokeTests（305→215，删的是重复用例非覆盖）；删界面未使用的千问付费文字定位链（LocateAsync/TextRegion/advanced_recognition 分支及对应 1 个测试，215→214，省钱且去死代码）；全量测试 214/214，WPF 交叉编译通过；LOC 5,263（Core 2,450+WPF 1,440+Tests 1,373），距目标 ≤3,771 差 1,492，构成与原因见 STAGE_REPORT。
+stage5c: DONE

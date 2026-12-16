@@ -88,14 +88,6 @@ public sealed class QwenTests : IDisposable
         var service=new QwenRecognitionService(client,new("test-only",QwenConfiguration.Beijing)){Timeout=TimeSpan.FromMilliseconds(10)};
         var error=await Assert.ThrowsAsync<BusinessException>(()=>service.RecognizeAsync(image));Assert.Contains("超过",error.Message);
     }
-    [Fact] public async Task AdvancedRecognitionReadsOfficialCoordinates()
-    {
-        using var client=new HttpClient(new Handler(async(request,token)=>
-        {
-            using var body=JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));Assert.Equal("advanced_recognition",body.RootElement.GetProperty("parameters").GetProperty("ocr_options").GetProperty("task").GetString());
-            return new(HttpStatusCode.OK){Content=new StringContent("""{"output":{"choices":[{"finish_reason":"stop","message":{"content":[{"ocr_result":{"words_info":[{"text":"车","rotate_rect":[100,200,50,20,0]}]}}]}}]}}""")};
-        }));var regions=await new QwenRecognitionService(client,new("test-only",QwenConfiguration.Beijing)).LocateAsync(image);Assert.Single(regions);Assert.Equal(100,regions[0].CenterX);
-    }
     [Theory] [InlineData("http://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation")] [InlineData("https://attacker.example/api/v1/services/aigc/multimodal-generation/generation")] [InlineData("https://dashscope.aliyuncs.com/compatible-mode/v1")]
     public void KeyCannotBeSentToNonNativeOrUnofficialEndpoint(string endpoint)=>Assert.Throws<BusinessException>(()=>new QwenConfiguration("test-only",endpoint).Validate());
     public void Dispose()=>File.Delete(image);

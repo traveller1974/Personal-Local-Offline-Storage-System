@@ -14,10 +14,7 @@ public sealed class DeepSeekRecognitionService(HttpClient client, RecognitionCon
     public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(90);
     public RecognitionContext Context { get; init; } = new();
     public RecognitionDiagnostic? LastDiagnostic { get; private set; }
-    public Task<IReadOnlyList<TextRegion>> LocateAsync(string confirmedImage, CancellationToken cancellationToken = default) =>
-        throw new RecognitionException("DeepSeek 暂不提供文字坐标，请用左侧图片缩放对照。");
-
-    public async Task<RecognitionResult> RecognizeAsync(string confirmedImage, CancellationToken cancellationToken = default)
+public async Task<RecognitionResult> RecognizeAsync(string confirmedImage, CancellationToken cancellationToken = default)
     {
         var started = DateTimeOffset.UtcNow; var watch = Stopwatch.StartNew();
         var hash = ""; var raw = ""; var text = ""; var stage = "Validation"; string? error = null;
@@ -97,7 +94,7 @@ public sealed class DeepSeekRecognitionService(HttpClient client, RecognitionCon
             watch.Stop();
             LastDiagnostic = new(started, "Recognize", RecognitionConfiguration.DeepSeekModel, QwenRecognitionService.PromptVersion,
                 Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(prompt))), configuration.Endpoint, hash, watch.Elapsed, status,
-                raw, text, input, output, stage, error, result, null)
+                raw, text, input, output, stage, error, result)
                 { CorrectionExampleCount = Math.Min(3,Context.Examples?.Count??0), DetailImageCount = Math.Min(RecognitionPolicy.MaxSegments,Context.DetailImages?.Count??0) };
         }
     }

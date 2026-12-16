@@ -18,9 +18,8 @@ public sealed partial class QwenRecognitionService(HttpClient client, QwenConfig
     public Action<RecognitionDiagnostic>? DiagnosticSink { get; init; }
     public RecognitionContext Context { get; init; } = new();
 
-    private sealed class Call(bool locate, string endpoint)
+    private sealed class Call(string endpoint)
     {
-        public readonly bool Locate = locate;
         public readonly string Endpoint = endpoint;
         public readonly DateTimeOffset StartedAt = DateTimeOffset.UtcNow;
         public readonly Stopwatch Watch = Stopwatch.StartNew();
@@ -28,7 +27,6 @@ public sealed partial class QwenRecognitionService(HttpClient client, QwenConfig
         public int? Status;
         public long? Input, Output;
         public RecognitionResult? Result;
-        public IReadOnlyList<TextRegion>? Regions;
         public string? Error;
     }
 
@@ -41,9 +39,9 @@ public sealed partial class QwenRecognitionService(HttpClient client, QwenConfig
     private void Publish(Call call)
     {
         call.Watch.Stop();
-        var diagnostic = new RecognitionDiagnostic(call.StartedAt, call.Locate ? "Locate" : "Recognize", Model,
+        var diagnostic = new RecognitionDiagnostic(call.StartedAt, "Recognize", Model,
             PromptVersion, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Context.Prompt))), Redact(call.Endpoint), call.ImageHash, call.Watch.Elapsed, call.Status,
-            call.Raw, call.Text, call.Input, call.Output, call.Stage, call.Error, call.Result, call.Regions)
+            call.Raw, call.Text, call.Input, call.Output, call.Stage, call.Error, call.Result)
             { CorrectionExampleCount = Math.Min(3,Context.Examples?.Count??0) };
         LastDiagnostic = diagnostic;
         // A caller's optional recorder must not turn a successful recognition into a failure.
@@ -63,11 +61,11 @@ public sealed partial class QwenRecognitionService(HttpClient client, QwenConfig
             throw new RecognitionException("请选择 JPG 或 PNG 截图。未发送请求。");
         var mime = extension.Equals(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg";
         var content = new List<object> { new { image = $"data:{mime};base64,{Convert.ToBase64String(bytes)}", min_pixels = 3072, max_pixels = 6553600, enable_rotate = false } };
-        if (!call.Locate) content.Add(new { text = Context.Prompt });
+        content.Add(new { text = Context.Prompt });
         var body = new
         {
             model = Model, input = new { messages = new[] { new { role = "user", content } } },
-            parameters = call.Locate ? (object)new { ocr_options = new { task = "advanced_recognition" } } : new { max_tokens = 16384, temperature = 0, top_p = 0.1 }
+            parameters = new { max_tokens = 16384, temperature = 0, top_p = 0.1 }
         };
         using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", configuration.ApiKey);
@@ -141,7 +139,7 @@ public sealed partial class QwenRecognitionService(HttpClient client, QwenConfig
 
     public async Task<RecognitionResult> RecognizeAsync(string confirmedImage, CancellationToken cancellationToken = default)
     {
-        var call = new Call(false, configuration.Endpoint);
+        var call = new Call(configuration.Endpoint);
         try
         {
             using var document = await Request(confirmedImage, call, cancellationToken);
@@ -160,39 +158,6 @@ public sealed partial class QwenRecognitionService(HttpClient client, QwenConfig
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException)
         {
             call.Error = "千问返回的内容不完整，请再点一次或手动填写。";
-            throw new RecognitionException(call.Error);
-        }
-        catch (Exception ex) { call.Error = Redact(ex.Message); throw; }
-        finally { Publish(call); }
-    }
-
-    public async Task<IReadOnlyList<TextRegion>> LocateAsync(string confirmedImage, CancellationToken cancellationToken = default)
-    {
-        var call = new Call(true, configuration.Endpoint);
-        try
-        {
-            using var document = await Request(confirmedImage, call, cancellationToken);
-            var content = Content(document, call);
-            call.Stage = "LocateParse";
-            var regions = new List<TextRegion>();
-            foreach (var entry in content.EnumerateArray())
-                if (entry.TryGetProperty("ocr_result", out var ocr) && ocr.TryGetProperty("words_info", out var words))
-                    foreach (var word in words.EnumerateArray())
-                    {
-                        var rect = word.GetProperty("rotate_rect").EnumerateArray().Select(p => p.GetDouble()).ToArray();
-                        if (rect.Length != 5 || rect.Any(p => !double.IsFinite(p)) || rect[2] <= 0 || rect[3] <= 0)
-                            throw new RecognitionException("文字定位坐标无效。");
-                        regions.Add(new(word.GetProperty("text").GetString() ?? "", rect[0], rect[1], rect[2], rect[3], rect[4]));
-                    }
-            cancellationToken.ThrowIfCancellationRequested();
-            call.Regions = regions;
-            call.Stage = "Completed";
-            return regions;
-        }
-        catch (OperationCanceledException) { call.Stage = "Cancelled"; call.Error = "文字定位已取消。"; throw; }
-        catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException)
-        {
-            call.Error = "文字定位响应无效。";
             throw new RecognitionException(call.Error);
         }
         catch (Exception ex) { call.Error = Redact(ex.Message); throw; }
