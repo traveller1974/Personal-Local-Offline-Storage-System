@@ -56,3 +56,5 @@ stage3d: DONE
 stage3e: DONE
 - 2026-12-16 Muse 直接做 stage3f 收尾：样单人工基准回放测试、docs/识别成本与准确率.md；全量测试 297/297，WPF 交叉编译通过；LOC 新结构=全仓 5,022（基线7,543目标≤3,771，阶段5继续精简）；STAGE_REPORT.md 已更新。未真实调用付费API，未push。
 stage3: DONE
+- 2026-12-16 Muse 直接做 stage4a：Core 部署服务 Deployment（自动备份每天一份保留14份、诊断包不含密钥/库存明细、纠错记忆导出、示例数据幂等种子与一键清空且混入真实单据拒绝、预配置导入解析校验与模板）；Stage4Tests 8/8。
+stage4a: DONE
