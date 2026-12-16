@@ -102,7 +102,7 @@ public sealed partial class StockService
                 using(var source=Connect()) using(var target=new SqliteConnection($"Data Source={Path.Combine(temp,"stock.db")};Pooling=False"))
                 {
                     target.Open(); source.BackupDatabase(target);
-                    using var cmd=Command(source,null,"SELECT Path FROM Attachment"); using var r=cmd.ExecuteReader();
+                    using var cmd=Command(source,null,"SELECT Path FROM Attachment UNION SELECT PhotoPath FROM Product WHERE PhotoPath IS NOT NULL"); using var r=cmd.ExecuteReader();
                     while(r.Read())
                     {
                         var relative=r.GetString(0); var dest=Path.Combine(temp,relative); Directory.CreateDirectory(Path.GetDirectoryName(dest)!); File.Copy(ManagedPath(relative),dest);
@@ -110,7 +110,7 @@ public sealed partial class StockService
                 }
                 BackupRecognitionMemory(Path.Combine(temp,"recognition-memory.db"));
                 var files=Directory.GetFiles(temp,"*",SearchOption.AllDirectories).ToDictionary(f=>Path.GetRelativePath(temp,f).Replace('\\','/'),Hash);
-                File.WriteAllText(Path.Combine(temp,"manifest.json"),JsonSerializer.Serialize(new BackupManifest(2,files)));
+                File.WriteAllText(Path.Combine(temp,"manifest.json"),JsonSerializer.Serialize(new BackupManifest(3,files)));
                 ZipFile.CreateFromDirectory(temp,pending,CompressionLevel.Optimal,false); File.Move(pending,destination,true);
             }
             finally { if(File.Exists(pending))File.Delete(pending); Directory.Delete(temp,true); }
@@ -137,11 +137,11 @@ public sealed partial class StockService
                 }
                 if(!File.Exists(Path.Combine(staging,"stock.db"))||!File.Exists(Path.Combine(staging,"manifest.json")))throw new BusinessException("备份缺少数据库或清单。");
                 var manifest=JsonSerializer.Deserialize<BackupManifest>(File.ReadAllText(Path.Combine(staging,"manifest.json"))) ?? throw new BusinessException("备份清单无效。");
-                if(manifest.SchemaVersion is not (1 or 2))throw new BusinessException("备份版本不兼容。");
+                if(manifest.SchemaVersion is not (1 or 2 or 3))throw new BusinessException("备份版本不兼容。");
                 var actual=Directory.GetFiles(staging,"*",SearchOption.AllDirectories).Where(f=>f!=Path.Combine(staging,"manifest.json")).ToDictionary(f=>Path.GetRelativePath(staging,f).Replace('\\','/'),Hash);
                 if(actual.Count!=manifest.Files.Count||actual.Any(k=>!manifest.Files.TryGetValue(k.Key,out var hash)||hash!=k.Value)) throw new BusinessException("备份校验失败，文件损坏或被修改。");
                 using(var source=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=Path.Combine(staging,"stock.db"),Mode=SqliteOpenMode.ReadOnly,Pooling=false}.ToString()))
-                {source.Open();if(Convert.ToInt32(Scalar(source,null,"PRAGMA user_version")) is not (1 or 2))throw new BusinessException("备份数据库结构版本不兼容。");}
+                {source.Open();if(Convert.ToInt32(Scalar(source,null,"PRAGMA user_version")) is not (1 or 2 or 3))throw new BusinessException("备份数据库结构版本不兼容。");}
                 var candidate=new StockService(staging,clock); candidate.ValidateIntegrity();
                 using(var cn=candidate.Connect()) using(var cmd=Command(cn,null,"SELECT Path FROM Attachment")) using(var r=cmd.ExecuteReader())
                     while(r.Read()) if(!File.Exists(candidate.ManagedPath(r.GetString(0))))throw new BusinessException("备份缺少货单照片。");

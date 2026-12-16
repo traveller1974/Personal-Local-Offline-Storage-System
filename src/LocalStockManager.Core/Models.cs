@@ -11,16 +11,20 @@ public sealed class SystemClock : IClock
     public DateOnly Today => DateOnly.FromDateTime(DateTime.Now);
 }
 
-public enum DocumentKind { Opening, Purchase, Sale, Transfer, Void }
+public enum DocumentKind { Opening, Purchase, Sale, Transfer, Void, Adjust }
 public enum RecordStatus { Valid, Voided }
 public enum StatusFilter { Valid, Voided, All }
 public enum DatePreset { Today, Yesterday, Last7Days, PreviousMonth, Last3Months, Last6Months, PreviousYear, Custom }
 public enum ProductType { Unknown, Vehicle, Battery, Charger, Accessory }
 
 public sealed record Product(long Id, string Name, string Spec, string Unit, bool Active, long Warehouse, long Store,
-    ProductType Type = ProductType.Unknown, string? Color = null, string? MaterialCode = null, bool Complete = false)
+    ProductType Type = ProductType.Unknown, string? Color = null, string? MaterialCode = null, bool Complete = false,
+    string Note = "", string? PhotoPath = null, long MissingCount = 0, string MissingNote = "", string FitModels = "")
 {
     public long Total => Warehouse + Store;
+    // 缺件只作参考标记：不扣可卖数、不拦截出货。负库存仅配件/未录全货品警告放行（取舍见规格冻结第7节）。
+    public bool AllowNegative => Type == ProductType.Accessory; // 期初未录的成车仍硬拦，避免旧账被卖穿；配件先卖后补只警告
+    public bool IsLowStock(long threshold = 1) => Total <= threshold;
     public string TypeText => Rules.TypeName(Type);
     public string ColorText => Color ?? "未记录";
     public string Display => $"{TypeText} {Name}  {Spec} {ColorText} {MaterialCode}（{Unit}）";
@@ -66,6 +70,11 @@ public static class Rules
         if (warehouse < 0 || store < 0) throw new BusinessException("仓库或店面库存不足，操作未记账。请先调整库存分布或核对单据。");
         if (warehouse > MaxQuantity || store > MaxQuantity || warehouse + store > MaxQuantity) throw new BusinessException("库存合计超过允许上限，操作未记账。");
     }
+    public static void BalanceFor(Product product, long warehouse, long store)
+    {
+        if (warehouse > MaxQuantity || store > MaxQuantity || warehouse + store > MaxQuantity) throw new BusinessException("库存合计超过允许上限，操作未记账。");
+        if (!product.AllowNegative && (warehouse < 0 || store < 0)) throw new BusinessException("仓库或店面库存不足，操作未记账。请先调整库存分布或核对单据。");
+    }
     public static (DateOnly Start, DateOnly End) Dates(DatePreset preset, DateOnly today) => preset switch
     {
         DatePreset.Today => (today, today), DatePreset.Yesterday => (today.AddDays(-1), today.AddDays(-1)),
@@ -75,6 +84,6 @@ public static class Rules
         DatePreset.PreviousYear => (new DateOnly(today.Year - 1, 1, 1), new DateOnly(today.Year - 1, 12, 31)),
         _ => (today, today)
     };
-    public static string KindName(DocumentKind kind) => kind switch { DocumentKind.Opening => "期初", DocumentKind.Purchase => "进货", DocumentKind.Sale => "出货", DocumentKind.Transfer => "调拨", _ => "作废反向" };
+    public static string KindName(DocumentKind kind) => kind switch { DocumentKind.Opening => "期初", DocumentKind.Purchase => "进货", DocumentKind.Sale => "出货", DocumentKind.Transfer => "调拨", DocumentKind.Adjust => "盘点调整", _ => "作废反向" };
     public static string DateText(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 }

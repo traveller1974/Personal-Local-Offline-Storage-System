@@ -56,6 +56,36 @@ public sealed partial class StockService
         finally { Run(cn, null, "PRAGMA foreign_keys=ON"); }
     }
 
+    // v3（初衷功能，有意突破 schema v2 不变）：配件备注/照片/适配车型、缺件参考标记；
+    // StockBalance 去掉非负 CHECK，负库存改由 Domain 按类型把关（成车/电池/充电器硬拦，配件警告放行）。
+    private void MigrateV3(SqliteConnection cn, bool protect)
+    {
+        if (protect) ProtectionBackup(cn, "before-v3");
+        Run(cn, null, "PRAGMA foreign_keys=OFF");
+        try
+        {
+            using var tx = cn.BeginTransaction();
+            Run(cn, tx, """
+                ALTER TABLE Product ADD COLUMN Note TEXT NOT NULL DEFAULT '';
+                ALTER TABLE Product ADD COLUMN PhotoPath TEXT;
+                ALTER TABLE Product ADD COLUMN MissingCount INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE Product ADD COLUMN MissingNote TEXT NOT NULL DEFAULT '';
+                ALTER TABLE Product ADD COLUMN FitModels TEXT NOT NULL DEFAULT '';
+                CREATE TABLE StockBalanceV3(ProductId INTEGER PRIMARY KEY REFERENCES Product(Id), Warehouse INTEGER NOT NULL, Store INTEGER NOT NULL,
+                  CHECK(Warehouse+Store<=2147483647));
+                INSERT INTO StockBalanceV3 SELECT ProductId,Warehouse,Store FROM StockBalance;
+                DROP TABLE StockBalance;
+                ALTER TABLE StockBalanceV3 RENAME TO StockBalance;
+                PRAGMA user_version=3;
+                """);
+            FaultInjector?.Invoke("BeforeMigrationCommit");
+            using(var check=Command(cn,tx,"PRAGMA foreign_key_check")) using(var r=check.ExecuteReader())
+                if(r.Read()) throw new BusinessException("迁移关联检查失败，已回滚。");
+            tx.Commit();
+        }
+        finally { Run(cn, null, "PRAGMA foreign_keys=ON"); }
+    }
+
     private void ProtectionBackup(SqliteConnection source, string label)
     {
         var folder=Path.Combine(Path.GetDirectoryName(DataDirectory)!,"ProtectionBackups"); Directory.CreateDirectory(folder);

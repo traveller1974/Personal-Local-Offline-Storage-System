@@ -35,9 +35,10 @@ public sealed partial class StockService
     private void Initialize()
     {
         using var cn = Connect(); var version = Convert.ToInt32(Scalar(cn, null, "PRAGMA user_version"));
-        if (version > 2) throw new BusinessException("数据库版本高于本软件版本，请使用较新版本打开。原数据未被更改。");
-        if (version == 2) return;
-        if (version == 1) { MigrateV2(cn,true); return; }
+        if (version > 3) throw new BusinessException("数据库版本高于本软件版本，请使用较新版本打开。原数据未被更改。");
+        if (version == 3) return;
+        if (version == 2) { MigrateV3(cn,true); return; }
+        if (version == 1) { MigrateV2(cn,true); MigrateV3(cn,false); return; }
         var tables = Convert.ToInt64(Scalar(cn, null, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"));
         if (tables > 0) throw new BusinessException("无法识别数据库结构，原数据未被更改。");
         Run(cn, null, "PRAGMA journal_mode=WAL;");
@@ -60,10 +61,10 @@ public sealed partial class StockService
             INSERT INTO Metadata VALUES('Cutoff','0001-01-01');
             PRAGMA user_version=1;
             """);
-        tx.Commit(); MigrateV2(cn,false);
+        tx.Commit(); MigrateV2(cn,false); MigrateV3(cn,false);
     }
-    private const string ProductColumns="p.Id,p.Name,p.Spec,p.Unit,p.Active,b.Warehouse,b.Store,p.Type,p.Color,p.MaterialCode,p.Complete";
-    private static Product ReadProduct(SqliteDataReader r) => new(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetInt64(4) != 0, r.GetInt64(5), r.GetInt64(6),Enum.Parse<ProductType>(r.GetString(7)),r.IsDBNull(8)?null:r.GetString(8),r.IsDBNull(9)?null:r.GetString(9),r.GetInt64(10)!=0);
+    private const string ProductColumns="p.Id,p.Name,p.Spec,p.Unit,p.Active,b.Warehouse,b.Store,p.Type,p.Color,p.MaterialCode,p.Complete,p.Note,p.PhotoPath,p.MissingCount,p.MissingNote,p.FitModels";
+    private static Product ReadProduct(SqliteDataReader r) => new(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetInt64(4) != 0, r.GetInt64(5), r.GetInt64(6),Enum.Parse<ProductType>(r.GetString(7)),r.IsDBNull(8)?null:r.GetString(8),r.IsDBNull(9)?null:r.GetString(9),r.GetInt64(10)!=0,r.GetString(11),r.IsDBNull(12)?null:r.GetString(12),r.GetInt64(13),r.GetString(14),r.GetString(15));
     private static Product ProductById(SqliteConnection cn, SqliteTransaction? tx, long id)
     {
         using var cmd = Command(cn, tx, $"SELECT {ProductColumns} FROM Product p JOIN StockBalance b ON p.Id=b.ProductId WHERE p.Id=$id", ("$id", id));
@@ -128,8 +129,8 @@ public sealed partial class StockService
             var quantity = group.Sum(x => x.Quantity); Rules.Quantity(quantity,kind==DocumentKind.Purchase);
             var product = ProductById(cn,tx,group.Key);
             if (!product.Active) throw new BusinessException($"{product.Display} 已停用，请先启用。");
-            if (kind==DocumentKind.Sale && quantity>product.Warehouse) throw new BusinessException($"{product.Display}：需要{quantity}，仓库可用{product.Warehouse}。请先调整分布。");
-            var impact = new StockImpact(product,kind==DocumentKind.Purchase?quantity:-quantity,0); Rules.Balance(impact.WarehouseAfter,impact.StoreAfter); results.Add(impact);
+            if (kind==DocumentKind.Sale && quantity>product.Warehouse && !product.AllowNegative) throw new BusinessException($"{product.Display}：需要{quantity}，仓库可用{product.Warehouse}。请先调整分布。");
+            var impact = new StockImpact(product,kind==DocumentKind.Purchase?quantity:-quantity,0); Rules.BalanceFor(product,impact.WarehouseAfter,impact.StoreAfter); results.Add(impact);
         }
         return results;
     }
@@ -166,7 +167,7 @@ public sealed partial class StockService
     private static StockImpact TransferImpact(Product p,long q,bool forward)
     {
         if(!p.Active) throw new BusinessException("货品已停用，请先启用。");
-        var impact=new StockImpact(p,forward?-q:q,forward?q:-q); Rules.Balance(impact.WarehouseAfter,impact.StoreAfter); return impact;
+        var impact=new StockImpact(p,forward?-q:q,forward?q:-q); Rules.BalanceFor(p,impact.WarehouseAfter,impact.StoreAfter); return impact;
     }
     public string Transfer(long productId,long quantity,bool warehouseToStore,string key)
     {
@@ -183,7 +184,7 @@ public sealed partial class StockService
     {
         if(doc.Kind is not(DocumentKind.Purchase or DocumentKind.Sale) || doc.Status==RecordStatus.Voided) throw new BusinessException("该单据不能作废或已经作废。");
         var result=doc.Lines.GroupBy(l=>l.ProductId).Select(g=>new StockImpact(ProductById(cn,tx,g.Key),-g.Sum(l=>l.WarehouseDelta),-g.Sum(l=>l.StoreDelta))).ToList();
-        foreach(var i in result) Rules.Balance(i.WarehouseAfter,i.StoreAfter); return result;
+        foreach(var i in result) Rules.BalanceFor(i.Product,i.WarehouseAfter,i.StoreAfter); return result;
     }
     public string Void(string id,string reason,string key)
     {
@@ -216,7 +217,7 @@ public sealed partial class StockService
                 ("$order",l.LineOrder),("$photo",l.PhotoOrder),("$original",l.OriginalOrder),("$type",l.Type.ToString()),("$color",l.Color),("$code",l.MaterialCode),("$marker",l.Marker),("$rawunit",l.RawUnit),("$rawname",l.RawName),("$note",l.ReviewNote));
         foreach(var i in impacts)
         {
-            Rules.Balance(i.WarehouseAfter,i.StoreAfter);
+            Rules.BalanceFor(i.Product,i.WarehouseAfter,i.StoreAfter);
             Run(cn,tx,"UPDATE StockBalance SET Warehouse=$w,Store=$s WHERE ProductId=$id",("$w",i.WarehouseAfter),("$s",i.StoreAfter),("$id",i.Product.Id));
             Run(cn,tx,"UPDATE Product SET LastUsed=$date WHERE Id=$id",("$date",Rules.DateText(clock.Today)),("$id",i.Product.Id));
             FaultInjector?.Invoke("AfterBalance");
