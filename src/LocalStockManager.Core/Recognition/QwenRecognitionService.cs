@@ -11,7 +11,7 @@ namespace LocalStockManager.Core.Recognition;
 public sealed partial class QwenRecognitionService(HttpClient client, QwenConfiguration configuration) : IRecognitionProvider
 {
     public const string Model = "qwen3.5-ocr";
-    public const string PromptVersion = "stock-invoice-v1.2.1";
+    public const string PromptVersion = "stock-invoice-v2.0";
     public static string PromptSha256 => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Prompt)));
     public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(90);
     public RecognitionDiagnostic? LastDiagnostic { get; private set; }
@@ -57,17 +57,17 @@ public sealed partial class QwenRecognitionService(HttpClient client, QwenConfig
         var bytes = await File.ReadAllBytesAsync(path, token);
         call.ImageHash = Convert.ToHexString(SHA256.HashData(bytes));
         if (bytes.Length == 0 || bytes.Length > 7 * 1024 * 1024 || 4L * ((bytes.Length + 2L) / 3) > 10 * 1024 * 1024)
-            throw new RecognitionException("确认截图为空、原文件超过7MB或 Base64 编码超过10MB，请重新裁剪。未发送请求。");
+            throw new RecognitionException("这张截图太大或读不出来，请重新框选小一点的范围。没有发送，也没有花钱。");
         var extension = Path.GetExtension(path);
         if (!new[] { ".png", ".jpg", ".jpeg" }.Contains(extension, StringComparer.OrdinalIgnoreCase))
             throw new RecognitionException("请选择 JPG 或 PNG 截图。未发送请求。");
         var mime = extension.Equals(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg";
-        var content = new List<object> { new { image = $"data:{mime};base64,{Convert.ToBase64String(bytes)}", min_pixels = 3072, max_pixels = 15680000, enable_rotate = false } };
+        var content = new List<object> { new { image = $"data:{mime};base64,{Convert.ToBase64String(bytes)}", min_pixels = 3072, max_pixels = 6553600, enable_rotate = false } };
         if (!call.Locate) content.Add(new { text = Context.Prompt });
         var body = new
         {
             model = Model, input = new { messages = new[] { new { role = "user", content } } },
-            parameters = call.Locate ? (object)new { ocr_options = new { task = "advanced_recognition" } } : new { max_tokens = 16384 }
+            parameters = call.Locate ? (object)new { ocr_options = new { task = "advanced_recognition" } } : new { max_tokens = 16384, temperature = 0, top_p = 0.1 }
         };
         using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", configuration.ApiKey);
@@ -93,14 +93,14 @@ public sealed partial class QwenRecognitionService(HttpClient client, QwenConfig
                         code = c.GetString() ?? "";
                 }
                 catch (JsonException) { }
-                var message = code.Contains("ApiKey", StringComparison.OrdinalIgnoreCase) ? "百炼鉴权失败，请核对 API Key 和地域。" :
+                var message = code.Contains("ApiKey", StringComparison.OrdinalIgnoreCase) ? "千问密钥不对或地域选错了，请让家人检查识别设置。" :
                     new[] { "Balance", "Arrear", "Overdue", "Insufficient" }.Any(c => code.Contains(c, StringComparison.OrdinalIgnoreCase)) ? "百炼余额不足或服务欠费。" : response.StatusCode switch
                     {
-                        HttpStatusCode.Unauthorized => "百炼鉴权失败，请核对 API Key 和地域。",
+                        HttpStatusCode.Unauthorized => "千问密钥不对或地域选错了，请让家人检查识别设置。",
                         HttpStatusCode.PaymentRequired => "百炼余额不足或服务欠费。",
-                        HttpStatusCode.Forbidden => "百炼没有模型或业务空间权限，请核对控制台。",
-                        HttpStatusCode.TooManyRequests => "百炼请求限流，请稍后主动重试。",
-                        _ => "百炼识别请求失败，请检查服务配置后主动重试。"
+                        HttpStatusCode.Forbidden => "千问账号没有开通这个识别服务，请让家人检查。",
+                        HttpStatusCode.TooManyRequests => "千问现在太忙，请等一会儿再点一次。",
+                        _ => "千问识别没成功，请检查设置后再点一次。"
                     };
                 throw new RecognitionException(message + " 图片已保留；没有自动重试。");
             }
@@ -114,9 +114,9 @@ public sealed partial class QwenRecognitionService(HttpClient client, QwenConfig
         }
         catch (HttpRequestException)
         {
-            throw new RecognitionException("无法连接百炼服务。图片已保留，请检查网络后主动重试。");
+            throw new RecognitionException("连不上千问，可能是没网。照片还在，联网后再点一次。");
         }
-        catch (JsonException) { throw new RecognitionException("百炼返回了无效 JSON。"); }
+        catch (JsonException) { throw new RecognitionException("识别服务返回的内容看不懂，请再点一次或手动填写。"); }
     }
 
     private static JsonElement Content(JsonDocument document, Call call)
@@ -129,7 +129,7 @@ public sealed partial class QwenRecognitionService(HttpClient client, QwenConfig
         }
         if (!root.TryGetProperty("output", out var output) || !output.TryGetProperty("choices", out var choices) ||
             choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() != 1)
-            throw new RecognitionException("百炼响应结构无效。");
+            throw new RecognitionException("千问返回的内容不完整，请再点一次或手动填写。");
         var choice = choices[0];
         var content = choice.GetProperty("message").GetProperty("content");
         call.Text = string.Join("\n", content.EnumerateArray().Where(c => c.TryGetProperty("text", out _))
@@ -159,7 +159,7 @@ public sealed partial class QwenRecognitionService(HttpClient client, QwenConfig
         catch (OperationCanceledException) { call.Stage = "Cancelled"; call.Error = "识别已取消。"; throw; }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException)
         {
-            call.Error = "百炼响应结构无效。";
+            call.Error = "千问返回的内容不完整，请再点一次或手动填写。";
             throw new RecognitionException(call.Error);
         }
         catch (Exception ex) { call.Error = Redact(ex.Message); throw; }

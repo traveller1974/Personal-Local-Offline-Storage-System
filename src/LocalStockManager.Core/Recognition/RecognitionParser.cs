@@ -10,9 +10,9 @@ public static class RecognitionParser
         if(text.StartsWith("```",StringComparison.Ordinal))
         {
             var newline=text.IndexOf('\n');
-            if(newline<0||!text.EndsWith("```",StringComparison.Ordinal))throw Error("$","JSON 代码围栏未闭合");
+            if(newline<0||!text.EndsWith("```",StringComparison.Ordinal))throw Error("$","返回内容不完整");
             var language=text[3..newline].Trim();
-            if(language.Length>0&&!language.Equals("json",StringComparison.OrdinalIgnoreCase))throw Error("$","代码围栏必须为 JSON");
+            if(language.Length>0&&!language.Equals("json",StringComparison.OrdinalIgnoreCase))throw Error("$","返回内容格式不对");
             text=text[(newline+1)..^3].Trim();
         }
         try
@@ -141,7 +141,7 @@ public static class RecognitionParser
         warnings.Add($"actualQuantityColumn 格式异常（返回类型：{kind}），实发列已标记为未确认。");
         return false;
     }
-    private static RecognitionException Error(string path,string reason)=>new($"识别 JSON {path}：{reason}。未加入进货清单。");
+    private static RecognitionException Error(string path,string reason)=>new($"识别结果第{path}处有问题：{reason}。没有加入进货清单，请再点一次或手动填写。");
     private static IReadOnlyList<string> Strings(JsonElement obj,string key,string path)
     {
         if(!obj.TryGetProperty(key,out var array)||array.ValueKind==JsonValueKind.Null)return [];

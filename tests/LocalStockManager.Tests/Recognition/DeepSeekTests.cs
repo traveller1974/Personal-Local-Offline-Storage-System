@@ -27,7 +27,7 @@ public sealed class DeepSeekTests : IDisposable
         Assert.Equal(1,calls);Assert.Equal(3,result.Rows.Count);Assert.Equal("0",result.Rows[2].RawQuantity);Assert.Equal(99,result.InputTokens);Assert.Equal("DeepSeek",result.Provider);
         Assert.Equal(3,result.Rows.Select(r=>r.RowId).Distinct().Count());Assert.DoesNotContain("test-secret",JsonSerializer.Serialize(service.LastDiagnostic));
     }
-    [Theory] [InlineData(401,"密钥")] [InlineData(402,"余额")] [InlineData(429,"请求")] [InlineData(500,"无法识别")]
+    [Theory] [InlineData(401,"密钥")] [InlineData(402,"余额")] [InlineData(429,"太忙")] [InlineData(500,"识别不了")]
     public async Task HttpErrorsAreBoundedAndNeverSwitchOrRetry(int status,string message)
     {
         var calls=0;using var client=new HttpClient(new Handler((_,_)=>{calls++;return Task.FromResult(new HttpResponseMessage((HttpStatusCode)status){Content=new StringContent("test-secret")});}));

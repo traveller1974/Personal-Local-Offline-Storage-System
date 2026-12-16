@@ -46,3 +46,5 @@ stage2e: DONE
 stage2: DONE
 - 2026-12-16 Muse 直接做 stage3a：Core 识别省钱策略 RecognitionPolicy（压缩长边2560/JPEG85/2MB、分段只长图触发上限4、置信不足升级理由、费用估算、数量校验只提示不凑数）、RecognitionCache（SHA-256+服务商/模型键、命中不付费、可清除）、RecognitionOrchestrator（180秒总预算/可取消/不重试不切换、补充请求默认关且仅开启+缺字段+有纠错参考时一次、不一致保留首轮）；配件只有型号唯一匹配放宽；新增 Stage3Tests 8个，Stage3Tests 8/8 通过（全量待3b后跑）。
 stage3a: DONE
+- 2026-12-16 Muse 直接做 stage3b：千问提示词重写（字段定义/数量列规则前置/不确定留空/配件只有型号，PromptVersion stock-invoice-v2.0，输出结构与共享解析器不变）、千问 temperature=0+top_p=0.1 且 max_pixels 与压缩长边对齐、DeepSeek temperature=0、分段图上限 8→4、识别报错全中文大白话（去 API Key/JSON/Base64 等术语，测试断言同步新措辞覆盖不减）；全量测试 296/296。未真实调用付费 API，提示词效果待真实调用实测。
+stage3b: DONE

@@ -28,14 +28,14 @@ public sealed class DeepSeekRecognitionService(HttpClient client, RecognitionCon
             var endpoint = configuration.Validate();
             stage = "ImageRead";
             var content = new List<object>();
-            var paths = new[] { confirmedImage }.Concat(Context.DetailImages ?? []).Take(9).ToArray();
+            var paths = new[] { confirmedImage }.Concat(Context.DetailImages ?? []).Take(1 + RecognitionPolicy.MaxSegments).ToArray();
             foreach (var path in paths)
             {
                 var bytes = await File.ReadAllBytesAsync(path, cancellationToken);
                 if (path == confirmedImage) hash = Convert.ToHexString(SHA256.HashData(bytes));
                 var extension = Path.GetExtension(path);
                 if (bytes.Length == 0 || bytes.Length > 7 * 1024 * 1024 || !new[] { ".png", ".jpg", ".jpeg" }.Contains(extension, StringComparer.OrdinalIgnoreCase))
-                    throw new RecognitionException("请使用7MB以内的 JPG 或 PNG 表格截图。未发送请求。");
+                    throw new RecognitionException("这张截图太大，请重新框选小一点的范围。没有发送，也没有花钱。");
                 var mime = extension.Equals(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg";
                 content.Add(new { type = "image_url", image_url = new { url = $"data:{mime};base64,{Convert.ToBase64String(bytes)}" } });
             }
@@ -48,7 +48,7 @@ public sealed class DeepSeekRecognitionService(HttpClient client, RecognitionCon
             {
                 model = RecognitionConfiguration.DeepSeekModel,
                 messages = new[] { new { role = "user", content } },
-                response_format = new { type = "json_object" }, max_tokens = 16384,
+                response_format = new { type = "json_object" }, max_tokens = 16384, temperature = 0,
                 thinking = new { type = "disabled" }
             }), Encoding.UTF8, "application/json");
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -62,11 +62,11 @@ public sealed class DeepSeekRecognitionService(HttpClient client, RecognitionCon
                 stage = "HttpError";
                 throw new RecognitionException(response.StatusCode switch
                 {
-                    HttpStatusCode.Unauthorized => "DeepSeek 密钥无效，请在设置中重新填写。",
-                    HttpStatusCode.PaymentRequired => "DeepSeek 余额不足，请充值后主动重试。",
-                    HttpStatusCode.Forbidden => "DeepSeek 服务权限不足，请检查账户。",
-                    HttpStatusCode.TooManyRequests => "DeepSeek 请求较多，请稍后主动重试。",
-                    _ => "DeepSeek 暂时无法识别，请检查服务后主动重试。"
+                    HttpStatusCode.Unauthorized => "DeepSeek 密钥不对，请让家人检查识别设置。",
+                    HttpStatusCode.PaymentRequired => "DeepSeek 余额不足，充值后再点一次。",
+                    HttpStatusCode.Forbidden => "DeepSeek 账号权限不足，请让家人检查。",
+                    HttpStatusCode.TooManyRequests => "DeepSeek 现在太忙，请等一会儿再点一次。",
+                    _ => "DeepSeek 暂时识别不了，请等一会儿再点一次。"
                 });
             }
             stage = "Envelope";
@@ -80,7 +80,7 @@ public sealed class DeepSeekRecognitionService(HttpClient client, RecognitionCon
             if (choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() != 1 || choices[0].GetProperty("finish_reason").GetString() != "stop")
                 throw new RecognitionException("识别输出没有完整结束，请缩小表格范围后重试。");
             text = choices[0].GetProperty("message").GetProperty("content").GetString() ?? "";
-            if (string.IsNullOrWhiteSpace(text)) throw new RecognitionException("DeepSeek 未返回识别内容，请主动重试或手动填写。");
+            if (string.IsNullOrWhiteSpace(text)) throw new RecognitionException("DeepSeek 没返回内容，请再点一次或手动填写。");
             stage = "ModelParse";
             result = RecognitionParser.Parse(text) with { Elapsed = watch.Elapsed, InputTokens = input, OutputTokens = output, Provider = "DeepSeek", PromptVersion = QwenRecognitionService.PromptVersion };
             cancellationToken.ThrowIfCancellationRequested(); stage = "Completed"; return result;
@@ -89,8 +89,8 @@ public sealed class DeepSeekRecognitionService(HttpClient client, RecognitionCon
         { stage = "Timeout"; error = $"DeepSeek 识别超过{Timeout.TotalSeconds:g}秒，已停止等待。"; throw new RecognitionException(error); }
         catch (OperationCanceledException) { stage = "Cancelled"; error = "识别已取消。"; throw; }
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException)
-        { error = "DeepSeek 返回的数据格式不完整，请主动重试或手动填写。"; throw new RecognitionException(error); }
-        catch (HttpRequestException) { error = "无法连接 DeepSeek，图片与填写内容已保留。"; throw new RecognitionException(error); }
+        { error = "DeepSeek 返回的内容不完整，请再点一次或手动填写。"; throw new RecognitionException(error); }
+        catch (HttpRequestException) { error = "连不上 DeepSeek，可能是没网。照片和填写都还在。"; throw new RecognitionException(error); }
         catch (Exception ex) { error = Redact(ex.Message); throw; }
         finally
         {
@@ -98,7 +98,7 @@ public sealed class DeepSeekRecognitionService(HttpClient client, RecognitionCon
             LastDiagnostic = new(started, "Recognize", RecognitionConfiguration.DeepSeekModel, QwenRecognitionService.PromptVersion,
                 Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(prompt))), configuration.Endpoint, hash, watch.Elapsed, status,
                 raw, text, input, output, stage, error, result, null)
-                { CorrectionExampleCount = Math.Min(3,Context.Examples?.Count??0), DetailImageCount = Math.Min(8,Context.DetailImages?.Count??0) };
+                { CorrectionExampleCount = Math.Min(3,Context.Examples?.Count??0), DetailImageCount = Math.Min(RecognitionPolicy.MaxSegments,Context.DetailImages?.Count??0) };
         }
     }
     private string Redact(string value)

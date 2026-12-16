@@ -66,7 +66,7 @@ public sealed class QwenTests : IDisposable
         Assert.Equal(1,count);Assert.Equal(expected,result.ActualQuantityColumn);Assert.Equal(3,result.Rows.Count);
         Assert.Contains(result.Warnings,w=>w.Contains(warning));Assert.Equal(123,result.InputTokens);Assert.Equal(77,result.OutputTokens);
     }
-    [Theory] [InlineData(401,"InvalidApiKey","鉴权")] [InlineData(402,"Arrearage","余额")] [InlineData(403,"Arrearage","余额")] [InlineData(403,"AccessDenied","权限")] [InlineData(429,"Throttling","限流")] [InlineData(500,"InternalError","失败")]
+    [Theory] [InlineData(401,"InvalidApiKey","密钥不对")] [InlineData(402,"Arrearage","余额")] [InlineData(403,"Arrearage","余额")] [InlineData(403,"AccessDenied","没有开通")] [InlineData(429,"Throttling","太忙")] [InlineData(500,"InternalError","没成功")]
     public async Task FailuresAreDistinctAndNeverAutomaticallyRetried(int status,string code,string label)
     {
         var count=0;using var client=new HttpClient(new Handler((_,_)=>{count++;return Task.FromResult(new HttpResponseMessage((HttpStatusCode)status){Content=new StringContent(JsonSerializer.Serialize(new{code,message="test-only"}))});}));

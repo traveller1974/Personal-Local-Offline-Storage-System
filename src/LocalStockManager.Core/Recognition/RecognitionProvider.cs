@@ -14,7 +14,7 @@ public sealed record RecognitionConfiguration(RecognitionProviderKind Provider, 
             throw new RecognitionException("请填写所选识别服务的密钥。");
         if (!Uri.TryCreate(Endpoint, UriKind.Absolute, out var uri) || uri.Scheme != "https" || uri.Host != "api.deepseek.com" ||
             uri.Port != 443 || uri.AbsolutePath != "/chat/completions" || uri.Query.Length > 0 || uri.Fragment.Length > 0 || uri.UserInfo.Length > 0)
-            throw new RecognitionException("DeepSeek 服务地址须为 https://api.deepseek.com/chat/completions。");
+            throw new RecognitionException("DeepSeek 服务地址不对，请让家人检查识别设置。");
         return uri;
     }
     public static RecognitionConfiguration From(QwenConfiguration qwen) => new(RecognitionProviderKind.Qwen, qwen.ApiKey, qwen.Endpoint, qwen.Workspace);
