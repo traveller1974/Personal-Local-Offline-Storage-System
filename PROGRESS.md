@@ -41,5 +41,5 @@ stage1f: DONE
 - 2026-12-16 Muse 直接做 stage1g：全量测试 281/281 全绿；删已合并旧测试项目与 DesktopHarness，旧 Stock.Core/Stock.Recognition 标注待删（Desktop/Lab 仍引用，阶段2/3删）；LOC 新结构 3,345（≤3,771）/全仓 9,572（新旧双份并存，阶段5达标）；STAGE_REPORT.md 已更新。
 stage1g: DONE
 stage1: DONE
-- 2026-12-16 Muse 直接做 stage2c：WPF 界面重写精简（Themes/Theme.xaml 蓝灰大字主题、MainWindow 首页速查+卖出减1/撤销+库存列表长规格换行列宽自适应、查单据页分页100+分类汇总、Views/Dialogs 手工进货/出货/调拨/盘点/缺件标记/新建货品/配件建档/作废弹窗、MVVM CommunityToolkit.Mvvm 8.4.0、无 smoke 入口）；Linux EnableWindowsTargeting 交叉编译通过，运行待 Windows 验收。
-stage2c: DONE
+- 2026-12-16 Muse 直接做 stage2d：删除旧 src/Stock.Desktop、src/SharedUi、src/Stock.Core（内容已迁入新 Core/WPF，smoke 入口不迁入；识别 UI/DPAPI 设置/摄像头旧代码随 Desktop 删除，阶段3/4 按 git 历史重写，识别逻辑已在 Core/Recognition）；slnx 同步移除；旧 Stock.Recognition/RecognitionLab 待阶段3/5。
+stage2d: DONE
