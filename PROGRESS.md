@@ -8,7 +8,7 @@
 - [x] stage2 库存与手工业务
 - [x] stage3 照片与识别（含成本/千问专项）
 - [x] stage4 导出与设置
-- [ ] stage5 打包与收尾
+- [x] stage5 打包与收尾
 
 ## 日志
 - 2026-12-15 协调者：仓库拉到 VPS、开分支、装 .NET 11.0.101 SDK、写总 brief。
@@ -68,3 +68,5 @@ stage5a: DONE
 stage5b: DONE
 - 2026-12-16 Muse 直接做 stage5c 去重精简：删与包装层测试逐方法相同（仅命名空间/异常与枚举类型不同）的共享层重复测试 QwenSharedTests、RecognitionCompatibilitySharedTests 及占位 SmokeTests（305→215，删的是重复用例非覆盖）；删界面未使用的千问付费文字定位链（LocateAsync/TextRegion/advanced_recognition 分支及对应 1 个测试，215→214，省钱且去死代码）；全量测试 214/214，WPF 交叉编译通过；LOC 5,263（Core 2,450+WPF 1,440+Tests 1,373），距目标 ≤3,771 差 1,492，构成与原因见 STAGE_REPORT。
 stage5c: DONE
+- 2026-12-16 Muse 直接做 stage5d 收尾：全仓扫描无密钥、无真实数据库/照片、无 TODO；STAGE_REPORT.md 汇总阶段0-5、LOC终测5,263（差目标1,492如实说明）、未验证项与 Windows 验收清单、预置密钥交付方式。未 push，未改 main，未真实调用付费 API。
+stage5: DONE
