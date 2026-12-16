@@ -64,3 +64,5 @@ stage4b: DONE
 stage4: DONE
 - 2026-12-16 Muse 直接做 stage5a：新增 .github/workflows/release.yml（windows-latest/.NET11/构建+测试+self-contained win-x64 publish+zip+SHA-256，tag 触发上传 Release，只写文件未触发）；scripts 只留重写后的 build.ps1（删其余16个旧脚本）；删 installer/（NSIS）、licenses/ 全量清单、docs/验证证据；THIRD-PARTY-NOTICES.md 只列实际依赖；版本号升 2.0.0-dev。
 stage5a: DONE
+- 2026-12-16 Muse 直接做 stage5b：README/使用说明/已知限制更新到 2.0.0-dev 重构版（已知限制如实列 Windows 未验收项与识别实测现状）；新增 docs/给爸妈的操作说明.md 一页图文（截图占位待实机替换，含预配置/示例练手/首单陪练）。
+stage5b: DONE
