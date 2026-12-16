@@ -28,3 +28,5 @@ stage0: DONE
 - 2026-12-16 13:03 CST 定时续跑 stage1a：仍 Vertex 429（3 次尝试均 RESOURCE_EXHAUSTED），无代码改动，静默等下个周期。
 - 2026-12-16 Muse 直接做 stage1a：建 LocalStockManager.Core(net11.0)/LocalStockManager(WPF骨架占位,阶段2填充)/LocalStockManager.Tests 新项目，global.json 升 .NET 11.0.101，slnx 加入新项目（旧项目保留待删）；Core build 通过，冒烟测试 1/1 通过；WPF 待 Windows 验收。
 stage1a: DONE
+- 2026-12-16 Muse 直接做 stage1b：Models/Migration 迁入新 Core（命名空间 LocalStockManager.Core），schema v2/user_version/WAL/外键/v1→v2保护备份迁移/未知schema拒绝打开行为不变；旧 Stock.Core 保留待删；Core build 通过。
+stage1b: DONE
