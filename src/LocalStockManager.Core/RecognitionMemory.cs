@@ -111,7 +111,7 @@ public sealed partial class StockService
             try
             {
                 var p = ProductById(cn, null, e.Final.ProductId);
-                return p.Active && p.Complete && p.Type == e.Final.Type && p.Name == e.Final.Name && p.Spec == e.Final.Spec &&
+                return p.Active && (p.Complete || p.Type == ProductType.Accessory) && p.Type == e.Final.Type && p.Name == e.Final.Name && p.Spec == e.Final.Spec &&
                     (p.Color ?? "") == (e.Final.Color ?? "") && (p.MaterialCode ?? "") == (e.Final.MaterialCode ?? "");
             }
             catch (BusinessException) { return false; }
@@ -171,7 +171,17 @@ public sealed partial class StockService
                 }
             }
             catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException or JsonException) { }
-            var candidates = row.Name.Length == 0 ? new List<Product>() : ProductPage(search: row.Name).Items.Where(p => p.Complete && p.Active).Take(20).ToList();
+            // 配件宽松：允许只有型号（在名称或规格位），唯一命中直接选定，不要求资料完整。
+            if (row.Type == ProductType.Accessory && (row.Spec.Length > 0 || row.Name.Length > 0))
+            {
+                var model = row.Spec.Length > 0 ? row.Spec : row.Name;
+                using var cn = Connect(); using var cmd = Command(cn, null, $"SELECT {ProductColumns} FROM Product p JOIN StockBalance b ON p.Id=b.ProductId WHERE p.Active=1 AND p.Type='Accessory' AND (p.NameKey=$m OR p.SpecKey=$e)", ("$m", Rules.Identity(model)), ("$e", Rules.ExactIdentity(model)));
+                using var reader = cmd.ExecuteReader(); var found = new List<Product>(); while (reader.Read()) found.Add(ReadProduct(reader));
+                if (found.Count == 1) return new(found, found[0], "配件型号");
+                if (found.Count > 1) return new(found, null, "有几个同型号配件，请选择");
+            }
+            var search = row.Name.Length > 0 ? row.Name : row.Spec;
+            var candidates = search.Length == 0 ? new List<Product>() : ProductPage(search: search).Items.Where(p => (p.Complete || p.Type == ProductType.Accessory) && p.Active).Take(20).ToList();
             return new(candidates, null, "请选择货品");
         }
     }

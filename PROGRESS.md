@@ -44,3 +44,5 @@ stage1: DONE
 - 2026-12-16 Muse 直接做 stage2e 收尾：测试 288/288 全绿，WPF 交叉编译通过（运行待 Windows）；LOC 新结构 4,008/全仓 5,932（基线7,543目标≤3,771，识别精简与旧Lab删除后阶段5达标）；STAGE_REPORT.md 已更新。
 stage2e: DONE
 stage2: DONE
+- 2026-12-16 Muse 直接做 stage3a：Core 识别省钱策略 RecognitionPolicy（压缩长边2560/JPEG85/2MB、分段只长图触发上限4、置信不足升级理由、费用估算、数量校验只提示不凑数）、RecognitionCache（SHA-256+服务商/模型键、命中不付费、可清除）、RecognitionOrchestrator（180秒总预算/可取消/不重试不切换、补充请求默认关且仅开启+缺字段+有纠错参考时一次、不一致保留首轮）；配件只有型号唯一匹配放宽；新增 Stage3Tests 8个，Stage3Tests 8/8 通过（全量待3b后跑）。
+stage3a: DONE
