@@ -26,3 +26,5 @@ stage0: DONE
 - 2026-12-16 协调者：阶段1拆为 1a–1g 小步（stage1a.txt–stage1g.txt + run-step.sh），一次只跑一小步、每步提交存档，避 Vertex 429 长调用。
 - 2026-12-16 11:56 CST 定时续跑 stage1a（拆小步首跑）：仍 Vertex 429（3 次尝试均 RESOURCE_EXHAUSTED），无代码改动，静默等下个周期。
 - 2026-12-16 13:03 CST 定时续跑 stage1a：仍 Vertex 429（3 次尝试均 RESOURCE_EXHAUSTED），无代码改动，静默等下个周期。
+- 2026-12-16 Muse 直接做 stage1a：建 LocalStockManager.Core(net11.0)/LocalStockManager(WPF骨架占位,阶段2填充)/LocalStockManager.Tests 新项目，global.json 升 .NET 11.0.101，slnx 加入新项目（旧项目保留待删）；Core build 通过，冒烟测试 1/1 通过；WPF 待 Windows 验收。
+stage1a: DONE
