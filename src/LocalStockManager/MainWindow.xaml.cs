@@ -16,7 +16,7 @@ public partial class MainWindow : Window
         // 数据路径与 1.3.0 完全一致，父母零配置。
         var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LocalStockManager", "Data");
         StockService service;
-        try { service = new StockService(directory); service.Maintain(); }
+        try { service = new StockService(directory); service.Maintain(); try { service.AutoBackupIfDue(); } catch { /* 自动备份失败不挡记账，设置里可手动备份 */ } }
         catch (BusinessException ex)
         {
             MessageBox.Show(ex.Message, "打不开库存", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -45,4 +45,6 @@ public partial class MainWindow : Window
     private void OnNewProduct(object sender, RoutedEventArgs e) => Run(() => Dialogs.NewProduct(this, viewModel.Service));
     private void OnNewAccessory(object sender, RoutedEventArgs e) => Run(() => Dialogs.NewAccessory(this, viewModel.Service));
     private void OnVoid(object sender, RoutedEventArgs e) => Run(() => Dialogs.VoidRecent(this, viewModel.Service));
+    private void OnSettings(object sender, RoutedEventArgs e) =>
+        Run(() => new SettingsWindow(viewModel.Service) { Owner = this }.ShowDialog() == true);
 }

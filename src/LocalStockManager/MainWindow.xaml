@@ -24,7 +24,7 @@
                     <Button Content="新建货品" Click="OnNewProduct"/>
                     <Button Content="配件建档" Click="OnNewAccessory"/>
                     <Button Content="作废单据" Click="OnVoid"/>
-                    <Button Content="刷新" Command="{Binding RefreshCommand}"/>
+                    <Button Content="刷新" Command="{Binding RefreshCommand}"/><Button Content="更多设置" Click="OnSettings"/>
                 </WrapPanel>
                 <DataGrid Grid.Row="2" ItemsSource="{Binding Products}" SelectedItem="{Binding Selected}">
                     <DataGrid.Columns>
