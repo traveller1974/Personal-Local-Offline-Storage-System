@@ -2,8 +2,6 @@
   <Folder Name="/src/">
     <Project Path="src/LocalStockManager.Core/LocalStockManager.Core.csproj" />
     <Project Path="src/LocalStockManager/LocalStockManager.csproj" />
-    <Project Path="src/Stock.Recognition/Stock.Recognition.csproj" />
-    <Project Path="src/Stock.RecognitionLab/Stock.RecognitionLab.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/LocalStockManager.Tests/LocalStockManager.Tests.csproj" />

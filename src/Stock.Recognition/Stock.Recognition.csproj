@@ -1,4 +1,0 @@
-<!-- 待删：已迁入 LocalStockManager.Core，旧 Desktop/RecognitionLab 仍引用，阶段2/3 切走后删除。 -->
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><TargetFramework>net10.0</TargetFramework><RuntimeIdentifiers>win-x64</RuntimeIdentifiers><DebugType>embedded</DebugType></PropertyGroup>
-</Project>

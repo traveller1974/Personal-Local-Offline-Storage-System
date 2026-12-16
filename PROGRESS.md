@@ -48,3 +48,5 @@ stage2: DONE
 stage3a: DONE
 - 2026-12-16 Muse 直接做 stage3b：千问提示词重写（字段定义/数量列规则前置/不确定留空/配件只有型号，PromptVersion stock-invoice-v2.0，输出结构与共享解析器不变）、千问 temperature=0+top_p=0.1 且 max_pixels 与压缩长边对齐、DeepSeek temperature=0、分段图上限 8→4、识别报错全中文大白话（去 API Key/JSON/Base64 等术语，测试断言同步新措辞覆盖不减）；全量测试 296/296。未真实调用付费 API，提示词效果待真实调用实测。
 stage3b: DONE
+- 2026-12-16 Muse 直接做 stage3c：删除旧 src/Stock.Recognition、src/Stock.RecognitionLab、Python ocr/、Core 内 worker 协议与客户端（RecognitionWorkerClient/WorkerProtocol），slnx 同步只剩 Core/WPF/Tests 三项目；scripts/ 里引用旧 Lab/ocr 的脚本阶段5收尾重写；全量测试 296/296。
+stage3c: DONE
