@@ -1,3 +1,4 @@
+using System.Text.Json;
 using LocalStockManager.Core;
 using LocalStockManager.Core.Recognition;
 using Xunit;
@@ -126,5 +127,42 @@ public sealed class Stage3Tests : IDisposable
             ProductType.Accessory, "", "4", "件", "", []);
         var match = service.MatchRecognition(row, "style");
         Assert.Equal(id, match.Selected?.Id);
+    }
+
+    [Fact] public void SampleBaselineReplayParsesAllRowsAndTotals()
+    {
+        // 用人工基准构造完美回放，验证共享解析层不丢行、不错量（真实识别准确率待真实调用实测）。
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "docs", "样单人工基准.json"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        var samples = SampleBaseline.Load(Path.Combine(dir!.FullName, "docs", "样单人工基准.json"));
+        Assert.Equal(21, samples.Sum(x => x.RowCount));
+        foreach (var sample in samples)
+        {
+            string Field(Dictionary<string, JsonElement> row, string name) =>
+                row.TryGetValue(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
+            var model = new
+            {
+                actualQuantityColumn = true,
+                rows = sample.Rows.Select(row => new
+                {
+                    originalOrder = Field(row, "originalOrder"), rawName = Field(row, "name"),
+                    name = Field(row, "name"), materialCode = Field(row, "materialCode"),
+                    spec = Field(row, "spec"), color = Field(row, "color"), type = Field(row, "type"),
+                    sectionEvidence = "", rawQuantity = Field(row, "rawQuantity"),
+                    quantityColumn = "实发",
+                    quantityCandidates = new[] { new { header = "实发", value = Field(row, "rawQuantity") } },
+                    rawUnit = Field(row, "rawUnit"), marker = Field(row, "marker"),
+                    issues = Array.Empty<string>()
+                }).ToArray(),
+                sectionTotals = sample.SectionTotals.ToDictionary(t => t.Key.ToString(), t => (long?)t.Value),
+                warnings = Array.Empty<string>()
+            };
+            var text = JsonSerializer.Serialize(model);
+            var report = SampleEvaluator.Evaluate(sample, LocalStockManager.Core.Recognition.RecognitionParser.Parse(text), text);
+            Assert.True(report.CriticalFieldsAllCorrect, report.Summary);
+            Assert.True(report.CalculatedTotalsMatch, report.Summary);
+            Assert.Equal(sample.RowCount, report.ActualRows);
+        }
     }
 }

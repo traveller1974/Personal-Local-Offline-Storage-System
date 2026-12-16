@@ -6,7 +6,7 @@
 - [x] stage0 冻结规格
 - [x] stage1 骨架与数据层（2026-12-16 起拆小步 Gemini 跑：1a骨架 1bModels/Migration 1cStockService/Queries 1dMaintenance/RecognitionMemory/ProductTerms 1e合并Stock.Tests 1f合并Recognition.Tests删DesktopHarness 1g收尾验收；每步标记 stage1x: DONE）
 - [x] stage2 库存与手工业务
-- [ ] stage3 照片与识别（含成本/千问专项）
+- [x] stage3 照片与识别（含成本/千问专项）
 - [ ] stage4 导出与设置
 - [ ] stage5 打包与收尾
 
@@ -54,3 +54,5 @@ stage3c: DONE
 stage3d: DONE
 - 2026-12-16 Muse 直接做 stage3e：照片进货窗口（选图/拖入/拍照入口、框选与四角校正、勾选确认截图才上传、左图40%右填60%、补漏/删行/改数量、已核对可选、重复货品独立行、同图不重复加入、默认千问/置信不足提示后确认才升级 DeepSeek 明示预估费用、本机离线识别、选已有/新建货品、配件只有型号建档、最终确认汇总才入库、纠错反馈随附件保存两单规则沿用、识别设置弹窗含补充开关与缓存清除）；主页加“照片进货”入口；WPF 交叉编译通过，运行待 Windows 验收。
 stage3e: DONE
+- 2026-12-16 Muse 直接做 stage3f 收尾：样单人工基准回放测试、docs/识别成本与准确率.md；全量测试 297/297，WPF 交叉编译通过；LOC 新结构=全仓 5,022（基线7,543目标≤3,771，阶段5继续精简）；STAGE_REPORT.md 已更新。未真实调用付费API，未push。
+stage3: DONE
