@@ -50,3 +50,5 @@ stage3a: DONE
 stage3b: DONE
 - 2026-12-16 Muse 直接做 stage3c：删除旧 src/Stock.Recognition、src/Stock.RecognitionLab、Python ocr/、Core 内 worker 协议与客户端（RecognitionWorkerClient/WorkerProtocol），slnx 同步只剩 Core/WPF/Tests 三项目；scripts/ 里引用旧 Lab/ocr 的脚本阶段5收尾重写；全量测试 296/296。
 stage3c: DONE
+- 2026-12-16 Muse 直接做 stage3d：WPF 平台层 Platform/ImagePrep（按策略压缩长边2560/JPEG85、长图分段≤4、框选裁剪、手工四角双线性校正、旋转，不用 OpenCvSharp，自动找表格降级手工）、Platform/Platform（DPAPI 当前用户加密识别设置、系统拍照界面摄像头入口、Windows.Media.Ocr 进程内离线识别接 InvoiceParser）；WPF 交叉编译 EnableWindowsTargeting 通过，运行待 Windows 验收。
+stage3d: DONE
