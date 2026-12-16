@@ -34,3 +34,5 @@ stage1b: DONE
 stage1c: DONE
 - 2026-12-16 Muse 直接做 stage1d：Maintenance/RecognitionMemory/ProductTerms/ExcelExporter 迁入新 Core；RecognitionMemory 依赖识别类型，按目标结构把 Stock.Recognition 全部文件迁入 Core/Recognition（命名空间 LocalStockManager.Core.Recognition）及 Core 识别包装层 QwenRecognition/InvoiceParser/RecognitionProductMatching，阶段3再重写精简；Core build 通过（仅 NU1903 既有依赖漏洞警告）。
 stage1d: DONE
+- 2026-12-16 Muse 直接做 stage1e：Stock.Tests 全部 10 文件+Fixtures/v1.sql 合并入 LocalStockManager.Tests（命名空间/引用改新 Core），核心规则覆盖不删减；dotnet test 158/158 通过（含骨架冒烟1个）。
+stage1e: DONE
