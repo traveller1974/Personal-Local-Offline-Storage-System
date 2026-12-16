@@ -15,6 +15,7 @@
                     <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" ToolTip="搜型号、颜色、编码"/>
                 </DockPanel>
                 <WrapPanel Grid.Row="1" Margin="0,4,0,4">
+                    <Button Content="照片进货" Click="OnPhotoPurchase"/>
                     <Button Content="进货" Click="OnPurchase"/>
                     <Button Content="出货" Click="OnSale"/>
                     <Button Content="调拨" Click="OnTransfer"/>

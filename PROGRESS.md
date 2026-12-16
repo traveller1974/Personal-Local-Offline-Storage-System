@@ -52,3 +52,5 @@ stage3b: DONE
 stage3c: DONE
 - 2026-12-16 Muse 直接做 stage3d：WPF 平台层 Platform/ImagePrep（按策略压缩长边2560/JPEG85、长图分段≤4、框选裁剪、手工四角双线性校正、旋转，不用 OpenCvSharp，自动找表格降级手工）、Platform/Platform（DPAPI 当前用户加密识别设置、系统拍照界面摄像头入口、Windows.Media.Ocr 进程内离线识别接 InvoiceParser）；WPF 交叉编译 EnableWindowsTargeting 通过，运行待 Windows 验收。
 stage3d: DONE
+- 2026-12-16 Muse 直接做 stage3e：照片进货窗口（选图/拖入/拍照入口、框选与四角校正、勾选确认截图才上传、左图40%右填60%、补漏/删行/改数量、已核对可选、重复货品独立行、同图不重复加入、默认千问/置信不足提示后确认才升级 DeepSeek 明示预估费用、本机离线识别、选已有/新建货品、配件只有型号建档、最终确认汇总才入库、纠错反馈随附件保存两单规则沿用、识别设置弹窗含补充开关与缓存清除）；主页加“照片进货”入口；WPF 交叉编译通过，运行待 Windows 验收。
+stage3e: DONE

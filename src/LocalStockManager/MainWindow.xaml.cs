@@ -35,6 +35,8 @@ public partial class MainWindow : Window
     }
 
     private void Run(Func<bool> dialog) { try { if (dialog()) viewModel.Refresh(); } catch (BusinessException ex) { MessageBox.Show(this, ex.Message, "提醒"); } }
+    private void OnPhotoPurchase(object sender, RoutedEventArgs e) =>
+        Run(() => new PhotoPurchaseWindow(viewModel.Service) { Owner = this }.ShowDialog() == true);
     private void OnPurchase(object sender, RoutedEventArgs e) { if (SelectedOrWarn() is { } p) Run(() => Dialogs.Purchase(this, viewModel.Service, p)); }
     private void OnSale(object sender, RoutedEventArgs e) { if (SelectedOrWarn() is { } p) Run(() => Dialogs.Sale(this, viewModel.Service, p)); }
     private void OnTransfer(object sender, RoutedEventArgs e) { if (SelectedOrWarn() is { } p) Run(() => Dialogs.Transfer(this, viewModel.Service, p)); }
