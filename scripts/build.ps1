@@ -13,7 +13,28 @@ dotnet test tests/LocalStockManager.Tests/LocalStockManager.Tests.csproj -c Rele
 if ($LASTEXITCODE -ne 0) { throw "测试失败" }
 
 $publish = Join-Path $root "artifacts/publish"
-if (Test-Path $publish) { Remove-Item $publish -Recurse -Force }
+$publishExe = Join-Path $publish "LocalStockManager.exe"
+$running = @(Get-Process -Name "LocalStockManager" -ErrorAction SilentlyContinue)
+$blocking = @()
+$unknownPath = @()
+foreach ($proc in $running) {
+    $procPath = $null
+    try { $procPath = $proc.Path } catch { }
+    if ($procPath) {
+        if ([string]::Equals($procPath, $publishExe, [System.StringComparison]::OrdinalIgnoreCase)) { $blocking += $proc }
+    } else {
+        $unknownPath += $proc
+    }
+}
+if ($blocking.Count -gt 0) { throw "库存软件还开着，请先关掉窗口再重新构建。" }
+if ($unknownPath.Count -gt 0 -and (Test-Path $publish)) { throw "库存软件可能还开着（读不到它的位置），请先关掉窗口再重新构建。" }
+if (Test-Path $publish) {
+    try {
+        Remove-Item $publish -Recurse -Force -ErrorAction Stop
+    } catch {
+        throw "清理旧的发布文件失败：多半是库存软件还没关、文件被占用。请先关掉软件窗口，再重新构建。"
+    }
+}
 dotnet publish src/LocalStockManager/LocalStockManager.csproj -c Release --no-restore -r win-x64 --self-contained true "-p:Version=$Version" -o $publish
 if ($LASTEXITCODE -ne 0) { throw "发布失败：若提示找不到 win-x64 运行时包，去掉 RestoreSources 环境变量后重跑。" }
 
