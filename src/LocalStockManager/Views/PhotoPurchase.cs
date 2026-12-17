@@ -131,7 +131,7 @@ public sealed class PhotoPurchaseWindow : Window
     private readonly DataGrid grid = new() { IsReadOnly = false };
     private BitmapSource? bitmap;
     private BitmapSource? originalBitmap;
-    private readonly string workDirectory = Path.Combine(Path.GetTempPath(), "stock-recognition", Guid.NewGuid().ToString("N"));
+    private readonly string workDirectory = Path.Combine(DataPaths.TempDirectoryFromEnvironment(), "stock-recognition", Guid.NewGuid().ToString("N"));
     private readonly List<string> photoPaths = [];
     private readonly HashSet<string> recognizedKeys = [];
     private readonly List<ReviewRow> lastPhotoRows = [];

@@ -106,7 +106,9 @@ public static class CameraCapture
         WinRT.Interop.InitializeWithWindow.Initialize(ui, new WindowInteropHelper(owner).Handle);
         var file = await ui.CaptureFileAsync(CameraCaptureUIMode.Photo);
         if (file == null) return null;
-        var target = Path.Combine(Path.GetTempPath(), $"stock-photo-{Guid.NewGuid():N}.jpg");
+        var tempDirectory = DataPaths.TempDirectoryFromEnvironment();
+        Directory.CreateDirectory(tempDirectory);
+        var target = Path.Combine(tempDirectory, $"stock-photo-{Guid.NewGuid():N}.jpg");
         File.Copy(file.Path, target, true);
         return target;
     }

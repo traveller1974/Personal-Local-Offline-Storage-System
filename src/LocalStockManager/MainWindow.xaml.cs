@@ -30,8 +30,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        // 数据路径与 1.3.0 完全一致，父母零配置。
-        var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LocalStockManager", "Data");
+        // 数据路径默认与 1.3.0 完全一致，父母零配置；设了 LOCALSTOCKMANAGER_DATA_DIR 时改用该数据根目录。
+        var directory = DataPaths.DataDirectoryFromEnvironment();
         StockService service;
         try
         {
