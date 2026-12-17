@@ -18,6 +18,9 @@
  <SolidColorBrush x:Key="WarningSurface" Color="#FFF4DE"/>
  <SolidColorBrush x:Key="DangerInk" Color="#B42318"/>
  <SolidColorBrush x:Key="DangerSurface" Color="#FEECEB"/>
+ <SolidColorBrush x:Key="ZebraSurface" Color="#F4F7FB"/>
+ <SolidColorBrush x:Key="WarningInk" Color="#B45309"/>
+ <SolidColorBrush x:Key="SuccessInk" Color="#14532D"/>
 
  <Style TargetType="Window">
   <Setter Property="FontFamily" Value="Microsoft YaHei UI"/>
@@ -36,9 +39,10 @@
  </Style>
 
  <Style TargetType="Button">
-  <Setter Property="Padding" Value="16,9"/>
-  <Setter Property="Margin" Value="0,0,8,6"/>
-  <Setter Property="MinHeight" Value="46"/>
+  <Setter Property="Padding" Value="18,10"/>
+  <Setter Property="Margin" Value="0,0,12,12"/>
+  <Setter Property="MinHeight" Value="48"/>
+  <Setter Property="MinWidth" Value="96"/>
   <Setter Property="FontSize" Value="17"/>
   <Setter Property="Background" Value="{StaticResource Surface}"/>
   <Setter Property="Foreground" Value="{StaticResource Ink}"/>
@@ -139,6 +143,36 @@
   <Setter Property="BorderBrush" Value="#F2C6C2"/>
  </Style>
 
+ <!-- 危险确认专用：深红底白字，只用在作废/恢复等确认弹窗的确认侧 -->
+ <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource Primary}">
+  <Setter Property="Background" Value="{StaticResource DangerInk}"/>
+  <Setter Property="BorderBrush" Value="{StaticResource DangerInk}"/>
+  <Setter Property="Template">
+   <Setter.Value>
+    <ControlTemplate TargetType="Button">
+     <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+             BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+      <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                        VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+     </Border>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True">
+       <Setter TargetName="Bd" Property="Background" Value="#8F1D13"/>
+       <Setter TargetName="Bd" Property="BorderBrush" Value="#8F1D13"/>
+      </Trigger>
+      <Trigger Property="IsPressed" Value="True">
+       <Setter TargetName="Bd" Property="Opacity" Value="0.88"/>
+      </Trigger>
+      <Trigger Property="IsEnabled" Value="False">
+       <Setter Property="Opacity" Value="0.5"/>
+       <Setter Property="Cursor" Value="Arrow"/>
+      </Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value>
+  </Setter>
+ </Style>
+
  <Style TargetType="TextBox">
   <Setter Property="Padding" Value="12,8"/>
   <Setter Property="MinHeight" Value="46"/>
@@ -227,8 +261,8 @@
  <Style x:Key="CellNumber" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
   <Setter Property="TextAlignment" Value="Right"/>
   <Setter Property="TextWrapping" Value="NoWrap"/>
-  <Setter Property="FontSize" Value="19"/>
-  <Setter Property="FontWeight" Value="SemiBold"/>
+  <Setter Property="FontSize" Value="20"/>
+  <Setter Property="FontWeight" Value="Bold"/>
  </Style>
 
  <Style TargetType="DataGrid">
@@ -243,7 +277,7 @@
   <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
   <Setter Property="BorderThickness" Value="1"/>
   <Setter Property="Background" Value="{StaticResource Surface}"/>
-  <Setter Property="AlternatingRowBackground" Value="{StaticResource SubtleSurface}"/>
+  <Setter Property="AlternatingRowBackground" Value="{StaticResource ZebraSurface}"/>
   <Setter Property="SelectionMode" Value="Single"/>
   <Setter Property="HeadersVisibility" Value="Column"/>
   <Setter Property="RowHeaderWidth" Value="0"/>

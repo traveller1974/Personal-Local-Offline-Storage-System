@@ -112,7 +112,7 @@ public sealed class SettingsWindow : Window
 
     private Button Btn(Panel parent, string text, Action click, bool primary = false, bool danger = false)
     {
-        var button = new Button { Content = text, Margin = new(0, 8, 8, 0) };
+        var button = new Button { Content = text, Margin = new(0, 8, 12, 0) };
         if (primary) button.Style = (Style)Application.Current.FindResource("Primary");
         else if (danger) button.Style = (Style)Application.Current.FindResource("SoftDanger");
         button.Click += (_, _) => Guard(click);
@@ -146,7 +146,7 @@ public sealed class SettingsWindow : Window
         panel.Children.Add(new TextBlock
         {
             Text = "第一次用先练手：1. 点“放入示例数据练手”；2. 回库存页搜“示例”，点“卖出减 1”；" +
-                   "3. 点“撤销上一笔”；4. 再试“照片进货”和“盘点”；5. 练完回来点“清空示例数据”。" +
+                   "3. 点“撤销上一笔”；4. 再试“拍照进货”和“盘点”；5. 练完回来点“清空示例数据”。" +
                    "示例货都写着“示例”，不会和真账混。",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 16,
@@ -162,8 +162,9 @@ public sealed class SettingsWindow : Window
         }, primary: true);
         Btn(row, "清空示例数据", () =>
         {
-            if (MessageBox.Show(this, "只清示例货和示例单据，真账不动。确定清空吗？", "请确认",
-                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            if (!Dialogs.Confirm(this, "清空示例数据？",
+                    "只清示例货和示例单据，真账一笔不动。\n\n想好了再点右边红色按钮；点错了就点左边按钮回去，什么都不会变。",
+                    "确认清空示例", "点错了，不清空", danger: true)) return;
             var cleared = service.ClearSampleData();
             Changed = true;
             status.Text = cleared > 0 ? $"示例数据清掉了（{cleared} 种）。" : "没有示例数据。";
@@ -172,8 +173,8 @@ public sealed class SettingsWindow : Window
         panel.Children.Add(row);
         panel.Children.Add(new TextBlock
         {
-            Text = "首单陪练（家人陪着做一遍）：先照片进货一单真的，核对数量再确认入库；" +
-                   "再卖出一件；最后保存一份备份。做完这三步，日常就只用搜型号、卖出减 1、照片进货三个按钮。",
+            Text = "首单陪练（家人陪着做一遍）：先拍照进货一单真的，核对数量再确认入库；" +
+                   "再卖出一件；最后保存一份备份。做完这三步，日常就只用搜型号、卖出减 1、拍照进货三个按钮。",
             TextWrapping = TextWrapping.Wrap,
             FontSize = 16,
             Margin = new(0, 10, 0, 0)
@@ -193,8 +194,8 @@ public sealed class SettingsWindow : Window
         });
 
         var exportRow = new WrapPanel { Margin = new(0, 4, 0, 0) };
-        var inv = new Button { Content = "导出库存表格", Margin = new(0, 8, 8, 0) };
-        var ledger = new Button { Content = "导出最近 3 个月单据", Margin = new(0, 8, 8, 0) };
+        var inv = new Button { Content = "导出库存表格", Margin = new(0, 8, 12, 0) };
+        var ledger = new Button { Content = "导出最近 3 个月单据", Margin = new(0, 8, 12, 0) };
         var cancel = new Button { Content = "取消导出", IsEnabled = false, Margin = new(0, 8, 0, 0) };
         cancel.Click += (_, _) => exportCts?.Cancel();
 
@@ -249,8 +250,9 @@ public sealed class SettingsWindow : Window
         {
             var path = OpenPath("选备份文件", "备份|*.stockbackup|所有文件|*.*");
             if (path is null) return;
-            if (MessageBox.Show(this, "恢复会用备份里的账换掉现在的账，不会合并。恢复前会先自动备份现在的账。确定恢复吗？",
-                    "请确认", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            if (!Dialogs.Confirm(this, "用这份备份换掉现在的账？",
+                    "恢复会用备份里的账换掉现在的账，不会合并。恢复前会先自动备份现在的账，万一恢复错了还能找回来。\n\n想好了再点右边红色按钮；点错了就点左边按钮回去，什么都不会变。",
+                    "确认恢复这份备份", "点错了，不恢复", danger: true)) return;
             var folder = Path.Combine(Path.GetDirectoryName(service.DataDirectory)!, "AutoBackups");
             Directory.CreateDirectory(folder);
             service.Backup(Path.Combine(folder, $"恢复前-{DateTime.Now:yyyyMMdd-HHmmss}.stockbackup"));

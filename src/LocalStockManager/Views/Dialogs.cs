@@ -14,6 +14,47 @@ public static class Dialogs
 {
     private static string Key() => Guid.NewGuid().ToString("N");
 
+    /// <summary>大白话确认弹窗：按钮写清点了会发生什么，不用「确定/取消」；
+    /// 默认焦点和回车都落在取消侧，危险确认必须亲手点右边按钮。</summary>
+    public static bool Confirm(Window owner, string title, string message, string confirmText, string cancelText, bool danger = false)
+    {
+        var window = new Window
+        {
+            Title = title,
+            Width = 560,
+            SizeToContent = SizeToContent.Height,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Owner = owner,
+            FontSize = 18,
+            ResizeMode = ResizeMode.NoResize
+        };
+        var panel = new StackPanel();
+        panel.Children.Add(new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
+        var cancel = new Button { Content = cancelText, IsCancel = true, IsDefault = true, Margin = new Thickness(0, 16, 0, 0) };
+        var confirm = new Button
+        {
+            Content = confirmText,
+            Style = (Style)Application.Current.FindResource(danger ? "DangerButton" : "Primary"),
+            IsDefault = false,
+            Margin = new Thickness(24, 16, 0, 0)
+        };
+        cancel.Click += (_, _) => window.DialogResult = false;
+        confirm.Click += (_, _) => window.DialogResult = true;
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(cancel);
+        row.Children.Add(confirm);
+        panel.Children.Add(row);
+        window.Content = new Border
+        {
+            Style = (Style)Application.Current.FindResource("Card"),
+            Margin = new Thickness(16),
+            Padding = new Thickness(20),
+            Child = panel
+        };
+        window.Loaded += (_, _) => cancel.Focus();
+        return window.ShowDialog() == true;
+    }
+
     private sealed class Form(string title)
     {
         public Window Window { get; } = new()
@@ -90,7 +131,7 @@ public static class Dialogs
             return block;
         }
 
-        public bool Show(Window owner, Func<string?> submit, string okText = "确定记账")
+        public bool Show(Window owner, Func<string?> submit, string okText = "确定记账", string cancelText = "取消，不记账", bool danger = false)
         {
             var error = new TextBlock
             {
@@ -103,14 +144,16 @@ public static class Dialogs
             var ok = new Button
             {
                 Content = okText,
-                Style = (Style)Application.Current.FindResource("Primary"),
-                IsDefault = true,
-                Margin = new Thickness(0, 16, 10, 0)
+                Style = (Style)Application.Current.FindResource(danger ? "DangerButton" : "Primary"),
+                // 危险操作：回车不触发确认，默认焦点放取消侧
+                IsDefault = !danger,
+                Margin = danger ? new Thickness(24, 16, 0, 0) : new Thickness(0, 16, 12, 0)
             };
             var cancel = new Button
             {
-                Content = "取消",
+                Content = cancelText,
                 IsCancel = true,
+                IsDefault = danger,
                 Margin = new Thickness(0, 16, 0, 0)
             };
             ok.Click += (_, _) =>
@@ -122,17 +165,19 @@ public static class Dialogs
                         MessageBox.Show(Window, message, "提醒", MessageBoxButton.OK, MessageBoxImage.Warning);
                     Window.DialogResult = true;
                 }
-                catch (BusinessException ex) { error.Text = ex.Message; }
-                catch (FormatException) { error.Text = "数量请填整数（比如 1、2、5）。"; }
-                catch (OverflowException) { error.Text = "数量太大了，请检查是不是多打了数字。"; }
+                catch (BusinessException ex) { error.Text = $"{ex.Message} 改好后点「{okText}」；不想继续就点「{cancelText}」。"; }
+                catch (FormatException) { error.Text = $"数量请填整数（比如 1、2、5），不要带小数点。改好后点「{okText}」。"; }
+                catch (OverflowException) { error.Text = $"数量太大了，请检查是不是多打了数字，改小后点「{okText}」。"; }
             };
             cancel.Click += (_, _) => Window.DialogResult = false;
             var row = new StackPanel { Orientation = Orientation.Horizontal };
-            row.Children.Add(ok);
-            row.Children.Add(cancel);
+            if (danger) { row.Children.Add(cancel); row.Children.Add(ok); }
+            else { row.Children.Add(ok); row.Children.Add(cancel); }
             panel.Children.Add(row);
             Window.Owner = owner;
-            if (firstInput != null)
+            if (danger)
+                Window.Loaded += (_, _) => cancel.Focus();
+            else if (firstInput != null)
                 Window.Loaded += (_, _) =>
                 {
                     firstInput.Focus();
@@ -146,7 +191,7 @@ public static class Dialogs
 
     public static bool Purchase(Window owner, StockService service, Product product)
     {
-        var form = new Form("手工进货").Build();
+        var form = new Form("自己填单进货").Build();
         form.Note(product.Display);
         form.Note($"现在仓库 {product.Warehouse}，店面 {product.Store}", muted: true);
         var qty = form.Field("进了多少", "1");
@@ -172,10 +217,11 @@ public static class Dialogs
             if (!latest.AllowNegative && latest.Warehouse < amount && latest.Warehouse + latest.Store >= amount)
             {
                 var need = amount - latest.Warehouse;
-                if (MessageBox.Show(form.Window,
-                        $"仓库只有 {latest.Warehouse} {latest.Unit}，但店面还有 {latest.Store} {latest.Unit}。\n\n要自动从店面拿 {need} {latest.Unit}到仓库再出货吗？",
-                        "仓库不够，店面有货", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
-                    throw new BusinessException("已取消出货。需要先从店面调拨，或改小数量。");
+                if (!Confirm(form.Window,
+                        $"仓库不够了，但店面还有 {latest.Store} {latest.Unit}",
+                        $"仓库只有 {latest.Warehouse} {latest.Unit}，不够这次出货；店面还有 {latest.Store} {latest.Unit}。\n\n可以先从店面拿 {need} {latest.Unit}到仓库，再一起出货，账会自动记好。",
+                        $"好，从店面拿 {need} {latest.Unit}来卖", "先不卖了"))
+                    throw new BusinessException("没卖出，账没变。可以改小数量，或先关掉这个窗口，点「仓库↔店面调拨」把货搬回仓库再卖。");
                 service.Transfer(latest.Id, need, warehouseToStore: false, Key());
             }
             service.Commit(DocumentKind.Sale, (string)channel.SelectedItem, [new(product.Id, amount)], Key());
@@ -220,7 +266,7 @@ public static class Dialogs
         form.Note("标记只给自己看，不影响卖货，也不扣库存数。", muted: true);
         var count = form.Field("有几件缺东西", product.MissingCount.ToString(CultureInfo.InvariantCulture));
         var note = form.Field("缺什么（比如：缺后视镜、缺充电器）", product.MissingNote);
-        return form.Show(owner, () => { service.SetMissingMark(product.Id, Quantity(count), note.Text); return null; }, "保存标记");
+        return form.Show(owner, () => { service.SetMissingMark(product.Id, Quantity(count), note.Text); return null; }, "保存标记", "取消，不保存");
     }
 
     public static bool ProductDetail(Window owner, StockService service, Product product)
@@ -285,18 +331,18 @@ public static class Dialogs
             if ((active.IsChecked == true) != product.Active)
                 service.UpdateProduct(product.Id, product.Name, product.Spec, active.IsChecked == true);
             return null;
-        }, "保存修改");
+        }, "保存修改", "取消，不保存");
     }
 
-    public static bool NewProduct(Window owner, StockService service)
+    public static bool NewProduct(Window owner, StockService service, string title = "新建货品并进货", string defaultQuantity = "0")
     {
-        var form = new Form("新建货品并进货").Build();
+        var form = new Form(title).Build();
         var type = form.Choice("是什么货", "成车", "电池", "充电器", "配件（附件）");
         var name = form.Field("名称 / 型号");
         var spec = form.Field("规格（比如 48V20Ah）");
         var color = form.Field("颜色（电池和充电器不用填）");
         var code = form.Field("编码（没有可空着）");
-        var qty = form.Field("先进多少（可以先填 0）", "0");
+        var qty = form.Field("先进多少（可以先填 0）", defaultQuantity);
         void SyncColorState()
         {
             var noColor = type.SelectedIndex is 1 or 2;
@@ -325,7 +371,7 @@ public static class Dialogs
         {
             service.CreateAccessory(name.Text, note.Text, fit.Text, Quantity(qty), 0, key: Key());
             return null;
-        }, "建好配件");
+        }, "建好配件", "取消，不建了");
     }
 
     public static bool VoidRecent(Window owner, StockService service)
@@ -335,11 +381,11 @@ public static class Dialogs
             .Where(d => d.Kind is DocumentKind.Purchase or DocumentKind.Sale).ToList();
         if (docs.Count == 0)
         {
-            MessageBox.Show(owner, "最近 30 天没有可以作废的进货或出货单。", "作废单据");
+            MessageBox.Show(owner, "最近 30 天没有可以作废的进货或出货单，什么都不用做。\n\n要作废更早的单，先去「查单据」页找到它，再点「作废选中单据」。", "没有能作废的单");
             return false;
         }
         var form = new Form("作废单据").Build();
-        form.Note("作废后会把库存恢复回去，原单保留在记录里供查账。", muted: true);
+        form.Note("作废后库存会恢复成记这笔之前的样子，原单还留着能查账。\n想好了再点右边红色按钮；点错了就点左边按钮回去，什么都不会变。", muted: true);
         var labels = docs.Select(d => FormatDocLabel(d, today)).ToArray();
         var choice = form.Choice("选要作废的那一单", labels);
         var reason = form.Field("为什么作废", "记错了");
@@ -347,25 +393,25 @@ public static class Dialogs
         {
             service.Void(docs[choice.SelectedIndex].Id, reason.Text, Key());
             return null;
-        }, "确认作废");
+        }, "确认作废这笔", "点错了，不作废", danger: true);
     }
 
     public static bool VoidDocument(Window owner, StockService service, DocumentRecord doc)
     {
         if (doc.Status == RecordStatus.Voided || doc.Kind is not (DocumentKind.Purchase or DocumentKind.Sale))
         {
-            MessageBox.Show(owner, "这张单据已经作废了，或者属于调拨/盘点记录，不能在这里作废。", "提醒");
+            MessageBox.Show(owner, "这张单据已经作废了，或者是调拨/盘点记录，不能在这里作废，账没变。\n\n请在左边另选一张进货或出货单。", "这张不能作废");
             return false;
         }
         var form = new Form("作废这张单据").Build();
         form.Note(FormatDocLabel(doc, DateOnly.FromDateTime(DateTime.Now)));
-        form.Note("作废后会按原单把库存恢复回去。", muted: true);
+        form.Note("作废后会按原单把库存恢复成记这笔之前的样子，原单还留着能查账。\n想好了再点右边红色按钮；点错了就点左边按钮回去，什么都不会变。", muted: true);
         var reason = form.Field("为什么作废", "记错了");
         return form.Show(owner, () =>
         {
             service.Void(doc.Id, reason.Text, Key());
             return null;
-        }, "确认作废");
+        }, "确认作废这笔", "点错了，不作废", danger: true);
     }
 
     private static string FormatDocLabel(DocumentRecord d, DateOnly today)

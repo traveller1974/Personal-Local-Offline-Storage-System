@@ -47,9 +47,10 @@ public partial class MainWindow : Window
         }
         viewModel = new MainViewModel(service)
         {
-            ConfirmPullFromStore = product => MessageBox.Show(this,
-                $"「{product.Display}」仓库里没有了（0 件），但店面还有 {product.Store} 件。\n\n要直接从店面拿 1 件来卖吗？",
-                "仓库没货了", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes
+            ConfirmPullFromStore = product => Dialogs.Confirm(this,
+                $"仓库没货了，但店面还有 {product.Store} 个",
+                $"「{product.Display}」仓库里是 0 件，店面还有 {product.Store} 件。\n\n可以从店面扣 1 个算卖出，账会自动记好，不用先调拨。",
+                "好，从店面扣1个", "先不卖了")
         };
         DataContext = viewModel;
         viewModel.Refresh();
@@ -58,7 +59,7 @@ public partial class MainWindow : Window
     private Product? SelectedOrWarn()
     {
         if (viewModel.Selected != null) return viewModel.Selected;
-        MessageBox.Show(this, "请先在列表里点选一种货。", "提醒", MessageBoxButton.OK, MessageBoxImage.Information);
+        MessageBox.Show(this, "还没选货，所以这一步没做，账没变。\n\n先在表格里点一行货品，再点刚才的按钮。", "先选一种货", MessageBoxButton.OK, MessageBoxImage.Information);
         return null;
     }
 
@@ -95,6 +96,10 @@ public partial class MainWindow : Window
     }
 
     private void OnNewProduct(object sender, RoutedEventArgs e) => Run(() => Dialogs.NewProduct(this, viewModel.Service));
+    private void OnManualNewPurchase(object sender, RoutedEventArgs e) =>
+        Run(() => Dialogs.NewProduct(this, viewModel.Service, "自己填单进货", "1"));
+    private void OnNewProductOnly(object sender, RoutedEventArgs e) =>
+        Run(() => Dialogs.NewProduct(this, viewModel.Service, "先建货品（只录名字规格）", "0"));
     private void OnNewAccessory(object sender, RoutedEventArgs e) => Run(() => Dialogs.NewAccessory(this, viewModel.Service));
     private void OnVoid(object sender, RoutedEventArgs e) => Run(() => Dialogs.VoidRecent(this, viewModel.Service));
 
@@ -102,7 +107,7 @@ public partial class MainWindow : Window
     {
         if (viewModel.SelectedDocument is not { } item)
         {
-            MessageBox.Show(this, "请先在左边点选一张要作废的单据。", "提醒", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, "还没选单据，所以没作废，账没变。\n\n先在左边点选一张进货或出货单，再点「作废选中单据」。", "先选一张单据", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         Run(() => Dialogs.VoidDocument(this, viewModel.Service, item.Record));
@@ -115,7 +120,7 @@ public partial class MainWindow : Window
             var added = viewModel.Service.SeedSampleData();
             viewModel.Refresh();
             viewModel.Status = added > 0
-                ? "示例假货放好了！可以随便点“卖出减 1”或“照片进货”练手，练完去“更多设置”点“清空示例数据”。"
+                ? "示例假货放好了！可以随便点「卖出减 1」或「拍照进货」练手，练完去「更多设置」点「清空示例数据」。"
                 : "示例假货已经在里面了。";
         }
         catch (BusinessException ex) { MessageBox.Show(this, ex.Message, "提醒"); }

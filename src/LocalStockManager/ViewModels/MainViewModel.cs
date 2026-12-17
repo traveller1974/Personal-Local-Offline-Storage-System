@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using System.Windows.Threading;
 using LocalStockManager.Core;
 
 namespace LocalStockManager.ViewModels;
@@ -25,6 +26,10 @@ public sealed partial class MainViewModel(StockService service) : ObservableObje
     [ObservableProperty] private string _lastDocumentId = "";
     [ObservableProperty] private bool _isEmptyLibrary;
     [ObservableProperty] private string _selectedSummary = "点选上面任意一行货品，就能卖出、调拨或盘点。";
+    [ObservableProperty] private string _currentSelectedText = "当前选中：还没选货。先在下面表格里点一行，再点「卖出减 1」。";
+    [ObservableProperty] private string _undoBannerText = "";
+    [ObservableProperty] private bool _isUndoBannerVisible;
+    private DispatcherTimer? undoBannerTimer;
 
     [ObservableProperty] private string _querySearch = "";
     [ObservableProperty] private int _presetIndex;
@@ -66,8 +71,10 @@ public sealed partial class MainViewModel(StockService service) : ObservableObje
         if (Selected is not { } p)
         {
             SelectedSummary = "点选上面任意一行货品，就能卖出、调拨或盘点。";
+            CurrentSelectedText = "当前选中：还没选货。先在下面表格里点一行，再点「卖出减 1」。";
             return;
         }
+        CurrentSelectedText = $"当前选中：{p.Name} {p.Spec} {p.ColorText}（仓库 {p.Warehouse} · 店面 {p.Store}）";
         var extras = new List<string>();
         if (p.MissingCount > 0)
             extras.Add(p.MissingNote.Length > 0 ? $"缺件 {p.MissingCount}（{p.MissingNote}）" : $"缺件 {p.MissingCount}");
@@ -98,14 +105,14 @@ public sealed partial class MainViewModel(StockService service) : ObservableObje
             UpdateSelectedSummary();
             var low = items.Count(p => p.Total <= 1);
             if (IsEmptyLibrary)
-                Status = "还没有录货品，可以先点下面的“拍照进货”或“放入示例假货练练手”。";
+                Status = "还没有录货品：有送货单点「拍照进货」，没有就点「自己填单进货」，也可以先放入示例假货练手。";
             else if (OnlyLowStock)
                 Status = Products.Count > 0
                     ? $"共 {Products.Count} 种快没货了（一共剩 1 件或 0 件），记得补货。"
                     : "没有快没货的货品，所有货品库存都够。";
             else
                 Status = low > 0
-                    ? $"共 {Products.Count} 种货（其中 {low} 种只剩 1 件或没了，已用浅黄底标出）。"
+                    ? $"共 {Products.Count} 种货（其中 {low} 种只剩 1 件或没了，表格「提醒」列写着「快没了」）。"
                     : $"共 {Products.Count} 种货，最常卖的排在最上面。";
         }
         catch (BusinessException ex) { Status = ex.Message; }
@@ -114,14 +121,14 @@ public sealed partial class MainViewModel(StockService service) : ObservableObje
     [RelayCommand]
     private void SellOne()
     {
-        if (Selected is not { } product) { Status = "先点选一种货。"; return; }
+        if (Selected is not { } product) { Status = "还没选货，所以没卖出。先在表格里点一行货品，再点「卖出减 1」。"; return; }
         try
         {
             if (product.Warehouse < 1 && product.Store >= 1 && !product.AllowNegative)
             {
                 if (ConfirmPullFromStore?.Invoke(product) != true)
                 {
-                    Status = "没卖出。仓库为 0，需要时可以先从店面调回仓库。";
+                    Status = "没卖出，账没变。仓库为 0；想卖店面那件，再点一次「卖出减 1」选「好，从店面扣1个」。";
                     return;
                 }
                 Service.Transfer(product.Id, 1, warehouseToStore: false, Guid.NewGuid().ToString("N"));
@@ -137,13 +144,23 @@ public sealed partial class MainViewModel(StockService service) : ObservableObje
     [RelayCommand]
     private void UndoLast()
     {
-        if (LastDocumentId.Length == 0) { Status = "还没有可以撤销的记录。"; return; }
+        if (LastDocumentId.Length == 0) { Status = "还没有可以撤销的记录，什么都不用做。"; return; }
         try
         {
+            var doc = Service.GetDocument(LastDocumentId);
+            var lines = string.Join("；", doc.Lines.Select(l => $"{l.Name} {l.Spec} ×{l.Quantity}{l.Unit}".Trim()));
             Service.UndoDocument(LastDocumentId, Guid.NewGuid().ToString("N"));
             LastDocumentId = "";
             Refresh();
-            Status = "已撤销上一笔，库存恢复了。";
+            UndoBannerText = doc.Kind == DocumentKind.Sale
+                ? $"✓ 已撤销上一笔卖出：{lines} 已退回仓库，库存恢复原样。"
+                : $"✓ 已撤销上一笔{Rules.KindName(doc.Kind)}：{lines} 的库存已恢复原样。";
+            Status = UndoBannerText;
+            IsUndoBannerVisible = true;
+            undoBannerTimer?.Stop();
+            undoBannerTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+            undoBannerTimer.Tick += (_, _) => { undoBannerTimer?.Stop(); IsUndoBannerVisible = false; };
+            undoBannerTimer.Start();
         }
         catch (BusinessException ex) { Status = ex.Message; }
     }

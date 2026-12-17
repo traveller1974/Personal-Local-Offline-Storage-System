@@ -146,7 +146,7 @@ public sealed class PhotoPurchaseWindow : Window
     public PhotoPurchaseWindow(StockService service)
     {
         this.service = service;
-        Title = "照片进货"; Width = 1220; Height = 700; MinWidth = 960; MinHeight = 560;
+        Title = "拍照进货"; Width = 1220; Height = 700; MinWidth = 960; MinHeight = 560;
         WindowStartupLocation = WindowStartupLocation.CenterOwner; AllowDrop = true;
         Drop += OnDrop; DragOver += (_, e) => e.Effects = DragDropEffects.Copy;
         Closed += (_, _) =>
