@@ -5,6 +5,7 @@
     <UseWPF>true</UseWPF>
     <RootNamespace>LocalStockManager</RootNamespace>
     <AssemblyName>LocalStockManager</AssemblyName>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../LocalStockManager.Core/LocalStockManager.Core.csproj" />

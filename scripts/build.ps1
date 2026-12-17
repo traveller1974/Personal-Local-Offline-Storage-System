@@ -7,7 +7,7 @@ Set-Location -LiteralPath $root
 $env:DOTNET_NOLOGO = "1"
 
 dotnet restore LocalStockManager.slnx --locked-mode
-if ($LASTEXITCODE -ne 0) { throw "还原失败" }
+if ($LASTEXITCODE -ne 0) { throw "还原失败：若提示找不到某个包，多半是包源里缺 win-x64 运行时包，去掉 RestoreSources 环境变量后重跑，即可从 NuGet 官方源补下载。" }
 
 dotnet test tests/LocalStockManager.Tests/LocalStockManager.Tests.csproj -c Release --no-restore
 if ($LASTEXITCODE -ne 0) { throw "测试失败" }
@@ -15,7 +15,7 @@ if ($LASTEXITCODE -ne 0) { throw "测试失败" }
 $publish = Join-Path $root "artifacts/publish"
 if (Test-Path $publish) { Remove-Item $publish -Recurse -Force }
 dotnet publish src/LocalStockManager/LocalStockManager.csproj -c Release --no-restore -r win-x64 --self-contained true "-p:Version=$Version" -o $publish
-if ($LASTEXITCODE -ne 0) { throw "发布失败" }
+if ($LASTEXITCODE -ne 0) { throw "发布失败：若提示找不到 win-x64 运行时包，去掉 RestoreSources 环境变量后重跑。" }
 
 Copy-Item docs/使用说明.md, docs/已知限制.md, docs/给爸妈的操作说明.md, THIRD-PARTY-NOTICES.md -Destination $publish -Force
 
