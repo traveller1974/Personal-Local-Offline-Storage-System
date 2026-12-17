@@ -37,6 +37,45 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+        <!-- 功能按钮栏：组内不拆、整组换行，按钮统一等高 -->
+        <Style x:Key="BarButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Height" Value="48"/>
+            <Setter Property="MinHeight" Value="48"/>
+            <Setter Property="MinWidth" Value="88"/>
+            <Setter Property="Padding" Value="16,0"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="BarSuccess" TargetType="Button" BasedOn="{StaticResource SuccessButton}">
+            <Setter Property="Height" Value="48"/>
+            <Setter Property="MinHeight" Value="48"/>
+            <Setter Property="Padding" Value="16,0"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="BarDanger" TargetType="Button" BasedOn="{StaticResource SoftDanger}">
+            <Setter Property="Height" Value="48"/>
+            <Setter Property="MinHeight" Value="48"/>
+            <Setter Property="Padding" Value="16,0"/>
+            <Setter Property="Margin" Value="0,0,14,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style x:Key="GroupBox" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource Surface}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="Margin" Value="0,0,16,8"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+        </Style>
+        <Style x:Key="GroupLabel" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Margin" Value="2,0,10,0"/>
+        </Style>
     </Window.Resources>
     <TabControl FontSize="17" SelectionChanged="OnTabChanged">
         <TabItem Header="库存与卖出">
@@ -94,31 +133,49 @@
                     </StackPanel>
                 </Border>
 
-                <!-- 卡片 2：日常记账与货品管理 -->
-                <Border Grid.Row="1" Style="{StaticResource Card}" Padding="12,10,12,4" Margin="0,0,0,10" Background="{StaticResource SubtleSurface}">
-                    <DockPanel>
-                        <!-- 作废与常用组拉开 24，不藏进菜单，找得到又不容易误点 -->
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="24,0,0,0">
-                            <Button Content="作废单据" Style="{StaticResource SoftDanger}" Click="OnVoid"/>
-                            <Button Content="更多设置" Click="OnSettings" Margin="0,0,0,12"/>
-                        </StackPanel>
-                        <WrapPanel>
-                            <TextBlock Text="进货：" VerticalAlignment="Center" Foreground="{StaticResource Muted}" FontWeight="Bold" Margin="0,0,8,12"/>
-                            <Button Content="拍照进货" Style="{StaticResource SuccessButton}" Click="OnPhotoPurchase" MinWidth="150"/>
-                            <Button Content="自己填单进货" Click="OnPurchase" MinWidth="170"/>
-                            <Border Width="1" Background="{StaticResource Line}" Margin="12,4,24,12"/>
-                            <TextBlock Text="记账：" VerticalAlignment="Center" Foreground="{StaticResource Muted}" FontWeight="Bold" Margin="0,0,8,12"/>
-                            <Button Content="出货" Click="OnSale"/>
-                            <Button Content="仓库↔店面调拨" Click="OnTransfer"/>
-                            <Button Content="盘点校准" Click="OnAdjust"/>
-                            <Border Width="1" Background="{StaticResource Line}" Margin="12,4,24,12"/>
-                            <TextBlock Text="货品：" VerticalAlignment="Center" Foreground="{StaticResource Muted}" FontWeight="Bold" Margin="0,0,8,12"/>
-                            <Button Content="新建货品" Click="OnNewProduct"/>
-                            <Button Content="配件建档" Click="OnNewAccessory"/>
-                            <Button Content="改备注/详情" Click="OnDetail"/>
-                            <Button Content="缺件标记" Click="OnMissing"/>
+                <!-- 卡片 2：日常记账与货品管理。WrapPanel 只装整组，组内 StackPanel 不拆行；
+                     右侧顶对齐，左侧整组换行时作废/设置不被拉高 -->
+                <Border Grid.Row="1" Style="{StaticResource Card}" Padding="12,10,12,2" Margin="0,0,0,10" Background="{StaticResource SubtleSurface}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Top">
+                            <Border Style="{StaticResource GroupBox}">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="进货" Style="{StaticResource GroupLabel}"/>
+                                    <Button Content="拍照进货" Style="{StaticResource BarSuccess}" Click="OnPhotoPurchase" MinWidth="140"/>
+                                    <Button Content="自己填单进货" Style="{StaticResource BarButton}" Click="OnPurchase" MinWidth="160" Margin="0"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource GroupBox}">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="记账" Style="{StaticResource GroupLabel}"/>
+                                    <Button Content="出货" Style="{StaticResource BarButton}" Click="OnSale"/>
+                                    <Button Content="仓库↔店面调拨" Style="{StaticResource BarButton}" Click="OnTransfer"/>
+                                    <Button Content="盘点校准" Style="{StaticResource BarButton}" Click="OnAdjust" Margin="0"/>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource GroupBox}" Margin="0,0,0,8">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="货品" Style="{StaticResource GroupLabel}"/>
+                                    <Button Content="新建货品" Style="{StaticResource BarButton}" Click="OnNewProduct"/>
+                                    <Button Content="配件建档" Style="{StaticResource BarButton}" Click="OnNewAccessory"/>
+                                    <Button Content="改备注/详情" Style="{StaticResource BarButton}" Click="OnDetail"/>
+                                    <Button Content="缺件标记" Style="{StaticResource BarButton}" Click="OnMissing" Margin="0"/>
+                                </StackPanel>
+                            </Border>
                         </WrapPanel>
-                    </DockPanel>
+                        <!-- 作废与常用组拉开 24 并加竖线，不藏进菜单，找得到又不容易误点 -->
+                        <Border Grid.Column="1" Margin="24,0,0,8" Padding="16,6,0,6" VerticalAlignment="Top"
+                                BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="作废单据" Style="{StaticResource BarDanger}" Click="OnVoid"/>
+                                <Button Content="更多设置" Style="{StaticResource BarButton}" Click="OnSettings" Margin="0"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
                 </Border>
 
                 <!-- 撤销成功绿色横幅：停留约 5 秒，写清退回了什么 -->

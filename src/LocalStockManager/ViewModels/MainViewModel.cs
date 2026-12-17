@@ -74,14 +74,14 @@ public sealed partial class MainViewModel(StockService service) : ObservableObje
             CurrentSelectedText = "当前选中：还没选货。先在下面表格里点一行，再点「卖出减 1」。";
             return;
         }
-        CurrentSelectedText = $"当前选中：{p.Name} {p.Spec} {p.ColorText}（仓库 {p.Warehouse} · 店面 {p.Store}）";
+        CurrentSelectedText = $"当前选中：{p.Name} {p.Spec} {p.ColorText}（仓库 {p.Warehouse} · 店面 {p.Store} · 一共 {p.Total}{p.Unit}）";
         var extras = new List<string>();
         if (p.MissingCount > 0)
             extras.Add(p.MissingNote.Length > 0 ? $"缺件 {p.MissingCount}（{p.MissingNote}）" : $"缺件 {p.MissingCount}");
         if (p.FitModels.Length > 0) extras.Add($"适配：{p.FitModels}");
         if (p.Note.Length > 0) extras.Add($"备注：{p.Note}");
         var extraText = extras.Count > 0 ? " ｜ " + string.Join(" · ", extras) : "";
-        SelectedSummary = $"当前选中：{p.Display} ｜ 仓库 {p.Warehouse} · 店面 {p.Store} · 一共 {p.Total}{p.Unit}{extraText}";
+        SelectedSummary = $"选中详情：{p.Display} ｜ 仓库 {p.Warehouse} · 店面 {p.Store} · 一共 {p.Total}{p.Unit}{extraText}";
     }
 
     [RelayCommand]

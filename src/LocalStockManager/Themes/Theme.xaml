@@ -12,7 +12,7 @@
  <SolidColorBrush x:Key="SuccessHover" Color="#156342"/>
  <SolidColorBrush x:Key="SuccessSurface" Color="#EAF7F0"/>
  <SolidColorBrush x:Key="Line" Color="#D2DCE8"/>
- <SolidColorBrush x:Key="SelectedSurface" Color="#DCE8FA"/>
+ <SolidColorBrush x:Key="SelectedSurface" Color="#C9DDF8"/>
  <SolidColorBrush x:Key="HoverSurface" Color="#EDF3FC"/>
  <SolidColorBrush x:Key="Warning" Color="#9A5B00"/>
  <SolidColorBrush x:Key="WarningSurface" Color="#FFF4DE"/>
