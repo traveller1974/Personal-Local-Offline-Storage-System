@@ -667,9 +667,9 @@ public sealed class PhotoPurchaseWindow : Window
             {
                 var review = new ReviewRow
                 {
-                    Name = row.Name, Spec = row.Spec, QuantityText = row.RawQuantity,
+                    Name = row.Name, Spec = row.Spec, Color = row.Color, Code = row.MaterialCode, QuantityText = row.RawQuantity,
                     Hint = row.Warning, PhotoIndex = photoPaths.Count - 1,
-                    Original = new RecognizedRow("", row.Name, row.Name, "", row.Spec, "", ProductType.Unknown, "", row.RawQuantity, "", "", [row.Warning])
+                    Original = new RecognizedRow("", row.Name, row.Name, row.MaterialCode, row.Spec, row.Color, ProductType.Unknown, "", row.RawQuantity, "", "", [row.Warning])
                 };
                 rows.Add(review); lastPhotoRows.Add(review);
             }

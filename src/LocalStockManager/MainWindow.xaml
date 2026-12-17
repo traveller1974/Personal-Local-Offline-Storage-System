@@ -54,9 +54,7 @@
                             <Button Content="卖出减 1" Style="{StaticResource Primary}" Command="{Binding SellOneCommand}"
                                     Padding="20,10" Margin="0,0,8,0"/>
                             <Button Content="撤销上一笔" Command="{Binding UndoLastCommand}"
-                                    IsEnabled="{Binding CanUndoLast}" Margin="0,0,8,0"/>
-                            <Button Content="照片进货" Style="{StaticResource SuccessButton}" Click="OnPhotoPurchase"
-                                    Padding="20,10" Margin="0"/>
+                                    IsEnabled="{Binding CanUndoLast}" Margin="0"/>
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -69,8 +67,11 @@
                             <Button Content="更多设置" Click="OnSettings" Margin="0,0,0,6"/>
                         </StackPanel>
                         <WrapPanel>
+                            <TextBlock Text="进货：" VerticalAlignment="Center" Foreground="{StaticResource Muted}" FontWeight="Bold" Margin="0,0,8,6"/>
+                            <Button Content="照片进货" Style="{StaticResource SuccessButton}" Click="OnPhotoPurchase" MinWidth="140"/>
+                            <Button Content="手工进货" Click="OnPurchase" MinWidth="140"/>
+                            <Border Width="1" Background="{StaticResource Line}" Margin="4,4,12,10"/>
                             <TextBlock Text="记账：" VerticalAlignment="Center" Foreground="{StaticResource Muted}" FontWeight="Bold" Margin="0,0,8,6"/>
-                            <Button Content="手工进货" Click="OnPurchase"/>
                             <Button Content="出货" Click="OnSale"/>
                             <Button Content="仓库↔店面调拨" Click="OnTransfer"/>
                             <Button Content="盘点校准" Click="OnAdjust"/>
@@ -109,16 +110,16 @@
                             </Style>
                         </DataGrid.RowStyle>
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="类型" Binding="{Binding TypeText}" Width="86" ElementStyle="{StaticResource CellText}"/>
-                            <DataGridTextColumn Header="名称 / 型号" Binding="{Binding Name}" Width="1.8*" ElementStyle="{StaticResource CellText}"/>
-                            <DataGridTextColumn Header="规格" Binding="{Binding Spec}" Width="2.5*" ElementStyle="{StaticResource CellText}"/>
-                            <DataGridTextColumn Header="颜色" Binding="{Binding ColorText}" Width="1*" ElementStyle="{StaticResource CellText}"/>
-                            <DataGridTextColumn Header="编码" Binding="{Binding MaterialCode}" Width="1.1*" ElementStyle="{StaticResource CellText}"/>
-                            <DataGridTextColumn Header="仓库" Binding="{Binding Warehouse}" Width="82" ElementStyle="{StaticResource CellNumber}"/>
-                            <DataGridTextColumn Header="店面" Binding="{Binding Store}" Width="82" ElementStyle="{StaticResource CellNumber}"/>
-                            <DataGridTextColumn Header="一共" Binding="{Binding Total}" Width="82" ElementStyle="{StaticResource CellNumber}"/>
-                            <DataGridTextColumn Header="缺件" Binding="{Binding MissingCount}" Width="72" ElementStyle="{StaticResource CellNumber}"/>
-                            <DataGridTextColumn Header="备注" Binding="{Binding Note}" Width="1.5*" ElementStyle="{StaticResource CellText}"/>
+                            <DataGridTextColumn Header="类型" Binding="{Binding TypeText}" Width="72" ElementStyle="{StaticResource CellText}"/>
+                            <DataGridTextColumn Header="名称 / 型号" Binding="{Binding Name}" Width="2.2*" ElementStyle="{StaticResource CellText}"/>
+                            <DataGridTextColumn Header="规格" Binding="{Binding Spec}" Width="3.2*" ElementStyle="{StaticResource CellText}"/>
+                            <DataGridTextColumn Header="颜色" Binding="{Binding ColorText}" Width="1.3*" ElementStyle="{StaticResource CellText}"/>
+                            <DataGridTextColumn Header="编码" Binding="{Binding MaterialCode}" Width="1.2*" ElementStyle="{StaticResource CellText}"/>
+                            <DataGridTextColumn Header="仓库" Binding="{Binding Warehouse}" Width="64" ElementStyle="{StaticResource CellNumber}"/>
+                            <DataGridTextColumn Header="店面" Binding="{Binding Store}" Width="64" ElementStyle="{StaticResource CellNumber}"/>
+                            <DataGridTextColumn Header="一共" Binding="{Binding Total}" Width="64" ElementStyle="{StaticResource CellNumber}"/>
+                            <DataGridTextColumn Header="缺件" Binding="{Binding MissingCount}" Width="56" ElementStyle="{StaticResource CellNumber}"/>
+                            <DataGridTextColumn Header="备注" Binding="{Binding Note}" Width="1.4*" ElementStyle="{StaticResource CellText}"/>
                         </DataGrid.Columns>
                     </DataGrid>
 

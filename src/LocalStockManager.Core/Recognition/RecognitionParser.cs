@@ -70,6 +70,8 @@ public static class RecognitionParser
                 (raw,column)=SelectActualQuantity(raw,column,candidates,actual,issues);
                 if(!Quantity(raw,out _))issues.Add("实发数量缺失或不是有效的非负整数，请人工修正");
                 if(name.Length==0||raw.Length==0)issues.Add("必填名称或实发数量不清楚");
+                if(name.Contains("合计")||name.Contains("总计")||name.Contains("小计")||original.Contains("合计")||original.Contains("总计")||original.Contains("小计"))
+                {warnings.Add("识别结果里混入了合计行，已去掉，没有当货品入库，请对照照片核对。");continue;}
                 rows.Add(new(order,original,name,code,S("spec"),color,type,evidence,raw,unit,S("marker"),issues.Distinct().ToList())
                     { RowId = $"row-{rowIndex:D4}", QuantityColumn = column, QuantityCandidates = candidates });
             }

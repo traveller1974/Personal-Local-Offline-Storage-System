@@ -66,4 +66,13 @@ public sealed class QuantityColumnTests
         var result=Parse("20","实发",true,("非实发","18"),("实发合计","18"));
         Assert.Equal("20",result.Rows[0].RawQuantity);
     }
+
+    [Fact] public void SectionTotalRowReturnedAsProductIsDroppedWithWarning()
+    {
+        var sample=QwenTests.Sample();
+        var row=sample["rows"]![0]!.AsObject();row["name"]="成车合计";row["rawName"]="成车合计：";
+        var result=RecognitionParser.Parse(sample.ToJsonString());
+        Assert.Equal(2,result.Rows.Count);
+        Assert.Contains(result.Warnings,w=>w.Contains("合计行"));
+    }
 }
