@@ -28,7 +28,7 @@ public sealed partial class StockService
         }
     }
 
-    public IReadOnlyList<Product> LowStock(long threshold = 1) =>
+    public IReadOnlyList<Product> LowStock(long threshold = Rules.LowStockThreshold) =>
         QuickProducts(limit: 1000).Where(p => p.Total <= threshold).ToList();
 
     /// <summary>3秒卖出：减1（只扣仓库，与出货规则一致）。配件库存不够只警告不拦。</summary>
@@ -39,7 +39,7 @@ public sealed partial class StockService
         var after = GetProduct(productId);
         var warning = after.Warehouse < 0
             ? $"提醒：{before.Display} 仓库已经卖到 {after.Warehouse} 了，记得补录进货或盘点。"
-            : after.Total <= 1 ? $"提醒：{before.Display} 只剩 {after.Total} 了。" : null;
+            : after.IsLowStock() ? $"提醒：{before.Display} 只剩 {after.Total} 了，记得补货。" : null;
         return new(id, after, warning);
     }
 

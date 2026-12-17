@@ -7,6 +7,7 @@
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
         <local:StockAlertConverter x:Key="StockAlert"/>
+        <local:MissingTextConverter x:Key="MissingText"/>
         <!-- 库存数字：负数深红、快没货深橙，不只靠底色 -->
         <Style x:Key="CellNumberAlert" TargetType="TextBlock" BasedOn="{StaticResource CellNumber}">
             <Style.Triggers>
@@ -20,7 +21,8 @@
         </Style>
         <!-- 提醒列文字标签：颜色之外再给大白话 -->
         <Style x:Key="StockAlertLabel" TargetType="TextBlock">
-            <Setter Property="Text" Value=""/>
+            <Setter Property="Text" Value="—"/>
+            <Setter Property="Foreground" Value="{StaticResource Muted}"/>
             <Setter Property="FontSize" Value="17"/>
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
@@ -34,6 +36,28 @@
                 <DataTrigger Binding="{Binding Converter={StaticResource StockAlert}}" Value="Negative">
                     <Setter Property="Text" Value="账错了"/>
                     <Setter Property="Foreground" Value="{StaticResource DangerInk}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <!-- 缺件列：居中，缺件大于 0 时深橙加粗并写「缺 N」，不和备注看串 -->
+        <Style x:Key="CellMissing" TargetType="TextBlock" BasedOn="{StaticResource CellNumber}">
+            <Setter Property="TextAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="{StaticResource WarningInk}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding MissingCount}" Value="0">
+                    <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+                    <Setter Property="FontWeight" Value="Normal"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <!-- 颜色列：没记录颜色时淡灰「—」，不像报错 -->
+        <Style x:Key="CellColor" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Color}" Value="{x:Null}">
+                    <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Color}" Value="">
+                    <Setter Property="Foreground" Value="{StaticResource Muted}"/>
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -119,11 +143,16 @@
                                     HorizontalAlignment="Right" VerticalAlignment="Center"
                                     MinHeight="44" MinWidth="72" Padding="12,6" Margin="0,0,6,0" FontSize="15"/>
                         </Grid>
-                        <CheckBox Grid.Column="2" Content="只看快没货(≤1)" IsChecked="{Binding OnlyLowStock}"
-                                  VerticalAlignment="Center" Margin="0,0,24,0" FontWeight="SemiBold"/>
+                        <Border Grid.Column="2" VerticalAlignment="Center" Margin="0,0,24,0" Padding="12,8"
+                                Background="{StaticResource SubtleSurface}" BorderBrush="{StaticResource Line}"
+                                BorderThickness="1" CornerRadius="8">
+                            <CheckBox Content="只看快没货(≤5)" IsChecked="{Binding OnlyLowStock}" FontWeight="SemiBold"
+                                      VerticalAlignment="Center" Cursor="Hand"/>
+                        </Border>
                         <StackPanel Grid.Column="3" Orientation="Horizontal">
                             <Button Content="卖出减 1" Style="{StaticResource Primary}" Command="{Binding SellOneCommand}"
-                                    Padding="22,10" Margin="0,0,12,0"/>
+                                    Padding="22,10" Margin="0,0,12,0"
+                                    ToolTip="{Binding Selected.Name, StringFormat='点击卖出 1 个：{0}'}"/>
                             <Button Content="撤销上一笔" Command="{Binding UndoLastCommand}"
                                     IsEnabled="{Binding CanUndoLast}" Margin="0"/>
                         </StackPanel>
@@ -218,7 +247,7 @@
                             <DataGridTextColumn Header="类型" Binding="{Binding TypeText}" Width="72" ElementStyle="{StaticResource CellText}"/>
                             <DataGridTextColumn Header="名称 / 型号" Binding="{Binding Name}" Width="2.2*" ElementStyle="{StaticResource CellText}"/>
                             <DataGridTextColumn Header="规格" Binding="{Binding Spec}" Width="3.2*" ElementStyle="{StaticResource CellText}"/>
-                            <DataGridTextColumn Header="颜色" Binding="{Binding ColorText}" Width="1.3*" ElementStyle="{StaticResource CellText}"/>
+                            <DataGridTextColumn Header="颜色" Binding="{Binding Color, TargetNullValue=—, FallbackValue=—}" Width="1.3*" ElementStyle="{StaticResource CellColor}"/>
                             <DataGridTextColumn Header="编码" Binding="{Binding MaterialCode}" Width="1.2*" ElementStyle="{StaticResource CellText}"/>
                             <DataGridTextColumn Header="仓库" Binding="{Binding Warehouse}" Width="64" ElementStyle="{StaticResource CellNumberAlert}"/>
                             <DataGridTextColumn Header="店面" Binding="{Binding Store}" Width="64" ElementStyle="{StaticResource CellNumberAlert}"/>
@@ -230,7 +259,17 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="缺件" Binding="{Binding MissingCount}" Width="56" ElementStyle="{StaticResource CellNumber}"/>
+                            <DataGridTemplateColumn Header="缺件" Width="64">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Style="{StaticResource CellMissing}">
+                                            <TextBlock.Text>
+                                                <Binding Path="MissingCount" Converter="{StaticResource MissingText}"/>
+                                            </TextBlock.Text>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                             <DataGridTextColumn Header="备注" Binding="{Binding Note}" Width="1.4*" ElementStyle="{StaticResource CellText}"/>
                         </DataGrid.Columns>
                     </DataGrid>

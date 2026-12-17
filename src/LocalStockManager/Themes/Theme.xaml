@@ -295,7 +295,7 @@
 
  <Style TargetType="DataGridCell">
   <Setter Property="BorderThickness" Value="0"/>
-  <Setter Property="Padding" Value="4,2"/>
+  <Setter Property="Padding" Value="4,4"/>
   <Setter Property="VerticalContentAlignment" Value="Center"/>
   <Style.Triggers>
    <Trigger Property="IsSelected" Value="True">

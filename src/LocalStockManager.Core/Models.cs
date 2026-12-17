@@ -24,7 +24,7 @@ public sealed record Product(long Id, string Name, string Spec, string Unit, boo
     public long Total => Warehouse + Store;
     // 缺件只作参考标记：不扣可卖数、不拦截出货。负库存仅配件/未录全货品警告放行（取舍见规格冻结第7节）。
     public bool AllowNegative => Type == ProductType.Accessory; // 期初未录的成车仍硬拦，避免旧账被卖穿；配件先卖后补只警告
-    public bool IsLowStock(long threshold = 1) => Total <= threshold;
+    public bool IsLowStock(long threshold = Rules.LowStockThreshold) => Total <= threshold;
     public string TypeText => Rules.TypeName(Type);
     public string ColorText => Color ?? "未记录";
     public string Display => $"{TypeText} {Name}  {Spec} {ColorText} {MaterialCode}（{Unit}）";
@@ -55,6 +55,8 @@ public sealed record MaintenanceResult(DateOnly Cutoff, int DeletedDocuments, in
 
 public static class Rules
 {
+    /// <summary>快没货阈值：仓库+店面一共剩这么多或更少，就提醒补货。</summary>
+    public const long LowStockThreshold = 5;
     public static string TypeName(ProductType type) => type switch { ProductType.Vehicle=>"成车", ProductType.Battery=>"电池", ProductType.Charger=>"充电器", ProductType.Accessory=>"附件", _=>"待补全" };
     public static string Unit(ProductType type) => type switch { ProductType.Vehicle=>"辆", ProductType.Battery=>"组", ProductType.Charger=>"个", ProductType.Accessory=>"件", _=>throw new BusinessException("请选择四类货物类型。") };
     public const long MaxQuantity = int.MaxValue;

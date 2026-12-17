@@ -15,9 +15,19 @@ public sealed class StockAlertConverter : IValueConverter
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => value switch
     {
         Product p when p.Warehouse < 0 || p.Store < 0 => "Negative",
-        Product p when p.Total <= 1 => "Low",
+        Product p when p.IsLowStock() => "Low",
         _ => "Normal"
     };
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+/// <summary>缺件列文字：有缺件写「缺 N」，没有写 0。</summary>
+public sealed class MissingTextConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        value is long n && n > 0 ? $"缺 {n}" : "0";
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
         throw new NotSupportedException();

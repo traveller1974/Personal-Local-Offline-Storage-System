@@ -74,14 +74,16 @@ public sealed partial class MainViewModel(StockService service) : ObservableObje
             CurrentSelectedText = "当前选中：还没选货。先在下面表格里点一行，再点「卖出减 1」。";
             return;
         }
-        CurrentSelectedText = $"当前选中：{p.Name} {p.Spec} {p.ColorText}（仓库 {p.Warehouse} · 店面 {p.Store} · 一共 {p.Total}{p.Unit}）";
+        var nameParts = new[] { p.Name, p.Spec, p.Color ?? "" }.Where(s => !string.IsNullOrWhiteSpace(s));
+        CurrentSelectedText = $"当前选中：{string.Join(" ", nameParts)}（仓库 {p.Warehouse} · 店面 {p.Store} · 一共 {p.Total}{p.Unit}）";
         var extras = new List<string>();
         if (p.MissingCount > 0)
             extras.Add(p.MissingNote.Length > 0 ? $"缺件 {p.MissingCount}（{p.MissingNote}）" : $"缺件 {p.MissingCount}");
         if (p.FitModels.Length > 0) extras.Add($"适配：{p.FitModels}");
         if (p.Note.Length > 0) extras.Add($"备注：{p.Note}");
-        var extraText = extras.Count > 0 ? " ｜ " + string.Join(" · ", extras) : "";
-        SelectedSummary = $"选中详情：{p.Display} ｜ 仓库 {p.Warehouse} · 店面 {p.Store} · 一共 {p.Total}{p.Unit}{extraText}";
+        SelectedSummary = extras.Count > 0
+            ? "选中详情：" + string.Join(" · ", extras)
+            : "选中详情：没有补充说明。";
     }
 
     [RelayCommand]
@@ -98,21 +100,21 @@ public sealed partial class MainViewModel(StockService service) : ObservableObje
             var keep = Selected?.Id;
             Products.Clear();
             var items = Service.QuickProducts(Search);
-            var filtered = OnlyLowStock ? items.Where(p => p.Total <= 1).ToList() : items;
+            var filtered = OnlyLowStock ? items.Where(p => p.IsLowStock()).ToList() : items;
             foreach (var p in filtered) Products.Add(p);
             IsEmptyLibrary = Products.Count == 0 && string.IsNullOrWhiteSpace(Search) && !OnlyLowStock;
             Selected = Products.FirstOrDefault(p => p.Id == keep) ?? Products.FirstOrDefault();
             UpdateSelectedSummary();
-            var low = items.Count(p => p.Total <= 1);
+            var low = items.Count(p => p.IsLowStock());
             if (IsEmptyLibrary)
                 Status = "还没有录货品：有送货单点「拍照进货」，没有就点「自己填单进货」，也可以先放入示例假货练手。";
             else if (OnlyLowStock)
                 Status = Products.Count > 0
-                    ? $"共 {Products.Count} 种快没货了（一共剩 1 件或 0 件），记得补货。"
+                    ? $"共 {Products.Count} 种快没货了（一共剩 {Rules.LowStockThreshold} 件或更少），记得补货。"
                     : "没有快没货的货品，所有货品库存都够。";
             else
                 Status = low > 0
-                    ? $"共 {Products.Count} 种货（其中 {low} 种只剩 1 件或没了，表格「提醒」列写着「快没了」）。"
+                    ? $"共 {Products.Count} 种货（其中 {low} 种只剩 {Rules.LowStockThreshold} 件或更少，表格「提醒」列写着「快没了」）。"
                     : $"共 {Products.Count} 种货，最常卖的排在最上面。";
         }
         catch (BusinessException ex) { Status = ex.Message; }

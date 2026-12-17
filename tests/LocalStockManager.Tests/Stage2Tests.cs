@@ -75,7 +75,18 @@ public sealed class Stage2Tests : IDisposable
     {
         var id = service.PurchaseNewProduct(ProductType.Battery, "电池", "60V", "", "B1", 1, Key());
         Assert.Equal(1, P(id).Warehouse);
-        Assert.Contains(service.LowStock(1), p => p.Id == id);
+        Assert.Contains(service.LowStock(), p => p.Id == id);
         var terms = service.ProductTerms("Name", "", 50); Assert.True(terms.Count <= 50);
+    }
+    [Fact] public void LowStockThresholdIsFiveTotal()
+    {
+        // 一共（仓库+店面）剩 5 算快没货，剩 6 不算。
+        var five = service.CreateProduct(ProductType.Vehicle, "五件车", "A", "红", "L5", 3, 2, Key());
+        var six = service.CreateProduct(ProductType.Vehicle, "六件车", "A", "蓝", "L6", 3, 3, Key());
+        Assert.True(P(five).IsLowStock());
+        Assert.False(P(six).IsLowStock());
+        var low = service.LowStock();
+        Assert.Contains(low, p => p.Id == five);
+        Assert.DoesNotContain(low, p => p.Id == six);
     }
 }
