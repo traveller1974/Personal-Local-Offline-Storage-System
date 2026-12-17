@@ -201,14 +201,192 @@
   <Setter Property="VerticalContentAlignment" Value="Center"/>
  </Style>
 
- <Style TargetType="ComboBox">
-  <Setter Property="Padding" Value="12,8"/>
-  <Setter Property="MinHeight" Value="46"/>
+ <!-- 全软件统一的下拉选择框：白底圆角、大字、粗箭头，和旁边按钮搜索框一个质感。
+      高度取 48 与功能按钮等高（Gemini 建议 42，本软件按钮 48，父母要点得准，取协调值 48）；
+      字号 17 与全软件一致。无 x:Key，主界面和所有弹窗自动套用。
+      本软件没有可编辑下拉框（IsEditable），模板里仍留了 PART_EditableTextBox，
+      以后真要用可编辑下拉也不会被模板弄坏。 -->
+ <Style TargetType="ComboBoxItem">
+  <Setter Property="MinHeight" Value="44"/>
+  <Setter Property="Padding" Value="14,8"/>
   <Setter Property="FontSize" Value="17"/>
-  <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
-  <Setter Property="Background" Value="{StaticResource Surface}"/>
-  <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+  <Setter Property="Foreground" Value="#1E293B"/>
+  <Setter Property="HorizontalContentAlignment" Value="Left"/>
   <Setter Property="VerticalContentAlignment" Value="Center"/>
+  <Setter Property="Cursor" Value="Hand"/>
+  <Setter Property="Template">
+   <Setter.Value>
+    <ControlTemplate TargetType="ComboBoxItem">
+     <Border x:Name="Bd" Background="Transparent" Padding="{TemplateBinding Padding}"
+             SnapsToDevicePixels="True">
+      <ContentPresenter VerticalAlignment="Center"
+                        HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+     </Border>
+     <ControlTemplate.Triggers>
+      <!-- 悬停高亮是 IsHighlighted，不是 IsMouseOver；已选中那行保持蓝底不被悬停盖掉 -->
+      <MultiTrigger>
+       <MultiTrigger.Conditions>
+        <Condition Property="IsHighlighted" Value="True"/>
+        <Condition Property="IsSelected" Value="False"/>
+       </MultiTrigger.Conditions>
+       <Setter TargetName="Bd" Property="Background" Value="#F1F5F9"/>
+      </MultiTrigger>
+      <Trigger Property="IsSelected" Value="True">
+       <Setter TargetName="Bd" Property="Background" Value="#EBF5FF"/>
+       <Setter Property="Foreground" Value="#1D4ED8"/>
+       <Setter Property="FontWeight" Value="SemiBold"/>
+      </Trigger>
+      <Trigger Property="IsEnabled" Value="False">
+       <Setter Property="Foreground" Value="#94A3B8"/>
+      </Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value>
+  </Setter>
+ </Style>
+
+ <Style TargetType="ComboBox">
+  <Setter Property="MinHeight" Value="48"/>
+  <Setter Property="FontSize" Value="17"/>
+  <Setter Property="Foreground" Value="#1E293B"/>
+  <Setter Property="Background" Value="#FFFFFF"/>
+  <Setter Property="BorderBrush" Value="#CBD5E1"/>
+  <Setter Property="BorderThickness" Value="1"/>
+  <Setter Property="Padding" Value="14,0,40,0"/>
+  <Setter Property="VerticalContentAlignment" Value="Center"/>
+  <Setter Property="HorizontalContentAlignment" Value="Left"/>
+  <Setter Property="Cursor" Value="Hand"/>
+  <Setter Property="SnapsToDevicePixels" Value="True"/>
+  <Setter Property="MaxDropDownHeight" Value="360"/>
+  <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+  <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto"/>
+  <Setter Property="Template">
+   <Setter.Value>
+    <ControlTemplate TargetType="ComboBox">
+     <Grid>
+      <!-- 整个框都是 ToggleButton，点哪里都能展开；ClickMode=Press 点一下就开 -->
+      <ToggleButton x:Name="ToggleButton" Focusable="False" ClickMode="Press"
+                    IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+       <ToggleButton.Template>
+        <ControlTemplate TargetType="ToggleButton">
+         <Border x:Name="BoxBorder" CornerRadius="6"
+                 Background="{Binding Background, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+                 BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=ComboBox}}"
+                 BorderThickness="{Binding BorderThickness, RelativeSource={RelativeSource AncestorType=ComboBox}}">
+          <Grid>
+           <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="38"/>
+           </Grid.ColumnDefinitions>
+           <!-- 右侧醒目的粗箭头，一眼看出能点开 -->
+           <Path Grid.Column="1" Data="M 0,0 L 6,6 L 12,0" Stroke="#475569" StrokeThickness="2"
+                 StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                 HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Grid>
+         </Border>
+         <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True">
+           <Setter TargetName="BoxBorder" Property="BorderBrush" Value="#2563EB"/>
+          </Trigger>
+          <Trigger Property="IsChecked" Value="True">
+           <Setter TargetName="BoxBorder" Property="BorderBrush" Value="#2563EB"/>
+          </Trigger>
+          <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=ComboBox}}" Value="True">
+           <Setter TargetName="BoxBorder" Property="BorderBrush" Value="#2563EB"/>
+          </DataTrigger>
+         </ControlTemplate.Triggers>
+        </ControlTemplate>
+       </ToggleButton.Template>
+      </ToggleButton>
+      <!-- 当前选中的字：IsHitTestVisible=False，点击穿过去给 ToggleButton，不然点文字展不开 -->
+      <ContentPresenter x:Name="ContentSite" IsHitTestVisible="False"
+                        Margin="{TemplateBinding Padding}" VerticalAlignment="Center"
+                        HorizontalAlignment="Left"
+                        Content="{TemplateBinding SelectionBoxItem}"
+                        ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                        ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}"/>
+      <!-- 可编辑下拉的输入框（本软件暂无此用法，留着防模板弄坏） -->
+      <TextBox x:Name="PART_EditableTextBox" Visibility="Hidden"
+               Margin="6,0,40,0" Padding="8,0" MinHeight="0" FontSize="{TemplateBinding FontSize}"
+               Background="Transparent" BorderThickness="0" VerticalContentAlignment="Center"
+               IsReadOnly="{TemplateBinding IsReadOnly}"/>
+      <!-- 展开面板：白底圆角、无动画、点开即出；包 ScrollViewer 长列表能滚，
+           MinWidth 绑 ActualWidth 保证展开面板不比框窄 -->
+      <Popup x:Name="Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}"
+             AllowsTransparency="True" Focusable="False" PopupAnimation="None">
+       <Border x:Name="DropDownBorder" Margin="0,4,0,8"
+               MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}"
+               Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6">
+        <Border.Effect>
+         <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.18" Color="#1E293B"/>
+        </Border.Effect>
+        <ScrollViewer CanContentScroll="True" Margin="0,4">
+         <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/>
+        </ScrollViewer>
+       </Border>
+      </Popup>
+     </Grid>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsEditable" Value="True">
+       <Setter TargetName="ContentSite" Property="Visibility" Value="Hidden"/>
+       <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible"/>
+      </Trigger>
+      <Trigger Property="IsEnabled" Value="False">
+       <Setter Property="Opacity" Value="0.5"/>
+       <Setter Property="Cursor" Value="Arrow"/>
+      </Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value>
+  </Setter>
+ </Style>
+
+ <!-- 大按钮单选：选项少又常切的（日期、卖给谁、是什么货）摆成一排大按钮，
+      选中蓝底白字，没选中白底，一眼看清现在选的哪个，不用先点开下拉再找 -->
+ <Style x:Key="ChoiceButton" TargetType="RadioButton">
+  <Setter Property="MinHeight" Value="48"/>
+  <Setter Property="MinWidth" Value="92"/>
+  <Setter Property="Padding" Value="18,0"/>
+  <Setter Property="Margin" Value="0,0,8,8"/>
+  <Setter Property="FontSize" Value="17"/>
+  <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+  <Setter Property="Background" Value="{StaticResource Surface}"/>
+  <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+  <Setter Property="BorderThickness" Value="1"/>
+  <Setter Property="Cursor" Value="Hand"/>
+  <Setter Property="HorizontalContentAlignment" Value="Center"/>
+  <Setter Property="VerticalContentAlignment" Value="Center"/>
+  <Setter Property="Template">
+   <Setter.Value>
+    <ControlTemplate TargetType="RadioButton">
+     <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+             BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+      <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                        VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+     </Border>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True">
+       <Setter TargetName="Bd" Property="Background" Value="{StaticResource HoverSurface}"/>
+       <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Accent}"/>
+      </Trigger>
+      <Trigger Property="IsChecked" Value="True">
+       <Setter TargetName="Bd" Property="Background" Value="{StaticResource Accent}"/>
+       <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Accent}"/>
+       <Setter Property="Foreground" Value="White"/>
+       <Setter Property="FontWeight" Value="Bold"/>
+      </Trigger>
+      <Trigger Property="IsKeyboardFocused" Value="True">
+       <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Accent}"/>
+       <Setter TargetName="Bd" Property="BorderThickness" Value="2"/>
+      </Trigger>
+      <Trigger Property="IsEnabled" Value="False">
+       <Setter Property="Opacity" Value="0.5"/>
+       <Setter Property="Cursor" Value="Arrow"/>
+      </Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value>
+  </Setter>
  </Style>
 
  <Style TargetType="CheckBox">

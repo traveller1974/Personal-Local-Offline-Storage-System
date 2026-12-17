@@ -55,6 +55,21 @@ public static class Dialogs
         return window.ShowDialog() == true;
     }
 
+    /// <summary>弹窗里一组固定选项的当前选择，按钮组和下拉框共用同一个出口。</summary>
+    public sealed class ChoiceInput(string[] items)
+    {
+        public int SelectedIndex { get; private set; }
+        public string SelectedItem => items[SelectedIndex];
+        public event EventHandler? SelectionChanged;
+
+        internal void Set(int index)
+        {
+            if (index == SelectedIndex) return;
+            SelectedIndex = index;
+            SelectionChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
     private sealed class Form(string title)
     {
         public Window Window { get; } = new()
@@ -102,7 +117,9 @@ public static class Dialogs
             return box;
         }
 
-        public ComboBox Choice(string label, params string[] items)
+        /// <summary>固定选项：4 个以内摆成一排大按钮单选（卖给谁、是什么货），
+        /// 点一下就选好，不用先点开下拉再找；选项多的（选要作废的那一单）保留下拉框。</summary>
+        public ChoiceInput Choice(string label, params string[] items)
         {
             panel.Children.Add(new TextBlock
             {
@@ -110,10 +127,36 @@ public static class Dialogs
                 FontWeight = FontWeights.SemiBold,
                 Margin = new Thickness(0, 12, 0, 4)
             });
-            var box = new ComboBox { ItemsSource = items, SelectedIndex = 0 };
-            firstInput ??= box;
-            panel.Children.Add(box);
-            return box;
+            var input = new ChoiceInput(items);
+            // 标签太长的（选要作废的那一单）就算只有几项也保留下拉，大按钮装不下长句
+            if (items.Length <= 4 && items.All(item => item.Length <= 8))
+            {
+                var row = new WrapPanel();
+                var group = Guid.NewGuid().ToString("N");
+                for (var i = 0; i < items.Length; i++)
+                {
+                    var index = i;
+                    var button = new RadioButton
+                    {
+                        Content = items[i],
+                        GroupName = group,
+                        IsChecked = i == 0,
+                        Style = (Style)Application.Current.FindResource("ChoiceButton")
+                    };
+                    button.Checked += (_, _) => input.Set(index);
+                    row.Children.Add(button);
+                    firstInput ??= button;
+                }
+                panel.Children.Add(row);
+            }
+            else
+            {
+                var box = new ComboBox { ItemsSource = items, SelectedIndex = 0 };
+                box.SelectionChanged += (_, _) => { if (box.SelectedIndex >= 0) input.Set(box.SelectedIndex); };
+                firstInput ??= box;
+                panel.Children.Add(box);
+            }
+            return input;
         }
 
         public TextBlock Note(string text, bool muted = false)
@@ -224,7 +267,7 @@ public static class Dialogs
                     throw new BusinessException("没卖出，账没变。可以改小数量，或先关掉这个窗口，点「仓库↔店面调拨」把货搬回仓库再卖。");
                 service.Transfer(latest.Id, need, warehouseToStore: false, Key());
             }
-            service.Commit(DocumentKind.Sale, (string)channel.SelectedItem, [new(product.Id, amount)], Key());
+            service.Commit(DocumentKind.Sale, channel.SelectedItem, [new(product.Id, amount)], Key());
             var after = service.GetProduct(product.Id);
             return after.Warehouse < 0 ? $"提醒：仓库已经卖到 {after.Warehouse} 了，记得补录进货或盘点。" : null;
         });

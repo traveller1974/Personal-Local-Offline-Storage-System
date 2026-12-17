@@ -33,6 +33,16 @@ public sealed class MissingTextConverter : IValueConverter
         throw new NotSupportedException();
 }
 
+/// <summary>日期大按钮的选中状态：当前范围和按钮代表的范围一样时按钮才亮蓝。</summary>
+public sealed class EnumEqualsConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        value?.ToString() == parameter?.ToString();
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
 public partial class MainWindow : Window
 {
     private readonly MainViewModel viewModel = null!;

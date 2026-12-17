@@ -14,7 +14,7 @@ public sealed class SystemClock : IClock
 public enum DocumentKind { Opening, Purchase, Sale, Transfer, Void, Adjust }
 public enum RecordStatus { Valid, Voided }
 public enum StatusFilter { Valid, Voided, All }
-public enum DatePreset { Today, Yesterday, Last7Days, PreviousMonth, Last3Months, Last6Months, PreviousYear, Custom }
+public enum DatePreset { Today, Yesterday, Last7Days, PreviousMonth, Last3Months, Last6Months, PreviousYear, Custom, Last30Days }
 public enum ProductType { Unknown, Vehicle, Battery, Charger, Accessory }
 
 public sealed record Product(long Id, string Name, string Spec, string Unit, bool Active, long Warehouse, long Store,
@@ -84,6 +84,7 @@ public static class Rules
         DatePreset.PreviousMonth => (new DateOnly(today.Year, today.Month, 1).AddMonths(-1), new DateOnly(today.Year, today.Month, 1).AddDays(-1)),
         DatePreset.Last3Months => (today.AddMonths(-3), today), DatePreset.Last6Months => (today.AddMonths(-6), today),
         DatePreset.PreviousYear => (new DateOnly(today.Year - 1, 1, 1), new DateOnly(today.Year - 1, 12, 31)),
+        DatePreset.Last30Days => (today.AddDays(-29), today),
         _ => (today, today)
     };
     public static string KindName(DocumentKind kind) => kind switch { DocumentKind.Opening => "期初", DocumentKind.Purchase => "进货", DocumentKind.Sale => "出货", DocumentKind.Transfer => "调拨", DocumentKind.Adjust => "盘点调整", _ => "作废反向" };

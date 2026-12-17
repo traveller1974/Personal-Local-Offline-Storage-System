@@ -100,6 +100,89 @@
             <Setter Property="FontWeight" Value="Bold"/>
             <Setter Property="Margin" Value="2,0,10,0"/>
         </Style>
+        <local:EnumEqualsConverter x:Key="EnumEquals"/>
+        <!-- 查单据日期大按钮：和弹窗选项按钮同款，排在一行里不留底边距 -->
+        <Style x:Key="DateButton" TargetType="RadioButton" BasedOn="{StaticResource ChoiceButton}">
+            <Setter Property="MinWidth" Value="100"/>
+            <Setter Property="Padding" Value="16,0"/>
+            <Setter Property="Margin" Value="0,0,8,8"/>
+        </Style>
+        <!-- 单据数量列：进货绿、出货蓝，右对齐大字 -->
+        <Style x:Key="DocQuantity" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="20"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="TextAlignment" Value="Right"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding QuantitySign}" Value="Positive">
+                    <Setter Property="Foreground" Value="{StaticResource SuccessInk}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding QuantitySign}" Value="Negative">
+                    <Setter Property="Foreground" Value="#1D4ED8"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <!-- 单据货品名：已作废的变淡灰加删除线 -->
+        <Style x:Key="DocProduct" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="17"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsVoided}" Value="True">
+                    <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+                    <Setter Property="TextDecorations" Value="Strikethrough"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <!-- 汇总卡片颜色：没记录显示淡灰「颜色 —」，和主界面一致 -->
+        <Style x:Key="SummaryColor" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="10,0,0,0"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding HasColor}" Value="True">
+                    <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <!-- 查单据左列表每一行：选中浅蓝底 + 左侧粗蓝条，和主表格选中行一个样子 -->
+        <Style x:Key="DocumentItem" TargetType="ListBoxItem">
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd" Background="Transparent" BorderBrush="#EDF1F7"
+                                BorderThickness="0,0,0,1" SnapsToDevicePixels="True">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="5"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border x:Name="Bar" Grid.Column="0" Background="Transparent"/>
+                                <ContentPresenter Grid.Column="1"
+                                                  HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#F1F5F9"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#DCEBFD"/>
+                                <Setter TargetName="Bar" Property="Background" Value="{StaticResource Accent}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
     <TabControl FontSize="17" SelectionChanged="OnTabChanged">
         <TabItem Header="库存与卖出">
@@ -338,58 +421,232 @@
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-                <Border Grid.Row="0" Style="{StaticResource Card}" Margin="0,0,0,10">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <ComboBox Grid.Column="0" Width="160" ItemsSource="{Binding Presets}" SelectedIndex="{Binding PresetIndex}" Margin="0,0,10,0"/>
-                        <Grid Grid.Column="1" Margin="0,0,10,0">
-                            <TextBox Text="{Binding QuerySearch, UpdateSourceTrigger=PropertyChanged}" Padding="12,8,76,8"/>
-                            <TextBlock Text="搜型号、颜色或编码" IsHitTestVisible="False" Foreground="{StaticResource Muted}"
-                                       VerticalAlignment="Center" Margin="14,0,80,0" FontSize="16">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding HasQuerySearch}" Value="False">
-                                                <Setter Property="Visibility" Value="Visible"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                            <Button Content="清空" Command="{Binding ClearQuerySearchCommand}"
-                                    Visibility="{Binding HasQuerySearch, Converter={StaticResource BoolToVis}}"
-                                    HorizontalAlignment="Right" VerticalAlignment="Center"
-                                    MinHeight="44" MinWidth="72" Padding="12,6" Margin="0,0,6,0" FontSize="15"/>
+                <Border Grid.Row="0" Style="{StaticResource Card}" Margin="0,0,0,10" Padding="14,12,14,4">
+                    <StackPanel>
+                        <!-- 第一行：看哪段时间。常用的四个大按钮摆在眼前，更早的收进下拉 -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Top">
+                                <TextBlock Text="看哪段时间：" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,8,8"/>
+                                <RadioButton Content="今天" Style="{StaticResource DateButton}" GroupName="QueryPreset"
+                                             Command="{Binding SelectPresetCommand}" CommandParameter="Today"
+                                             IsChecked="{Binding SelectedPreset, Converter={StaticResource EnumEquals}, ConverterParameter=Today, Mode=OneWay}"/>
+                                <RadioButton Content="昨天" Style="{StaticResource DateButton}" GroupName="QueryPreset"
+                                             Command="{Binding SelectPresetCommand}" CommandParameter="Yesterday"
+                                             IsChecked="{Binding SelectedPreset, Converter={StaticResource EnumEquals}, ConverterParameter=Yesterday, Mode=OneWay}"/>
+                                <RadioButton Content="近7天" Style="{StaticResource DateButton}" GroupName="QueryPreset"
+                                             Command="{Binding SelectPresetCommand}" CommandParameter="Last7Days"
+                                             IsChecked="{Binding SelectedPreset, Converter={StaticResource EnumEquals}, ConverterParameter=Last7Days, Mode=OneWay}"/>
+                                <RadioButton Content="近30天" Style="{StaticResource DateButton}" GroupName="QueryPreset"
+                                             Command="{Binding SelectPresetCommand}" CommandParameter="Last30Days"
+                                             IsChecked="{Binding SelectedPreset, Converter={StaticResource EnumEquals}, ConverterParameter=Last30Days, Mode=OneWay}"/>
+                                <Grid Width="168" Margin="0,0,8,8" VerticalAlignment="Top">
+                                    <ComboBox ItemsSource="{Binding OlderPresets}" SelectedItem="{Binding SelectedOlderPreset}"/>
+                                    <TextBlock Text="更早的…" IsHitTestVisible="False" Foreground="{StaticResource Muted}"
+                                               VerticalAlignment="Center" Margin="14,0,40,0" FontSize="17">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasOlderPreset}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+                            </WrapPanel>
+                            <!-- 含调拨和盘点：整块都能点，点击区放大，不容易点偏 -->
+                            <Border Grid.Column="1" VerticalAlignment="Top" Margin="8,0,0,8" Padding="12,8" MinHeight="48"
+                                    Background="{StaticResource SubtleSurface}" BorderBrush="{StaticResource Line}"
+                                    BorderThickness="1" CornerRadius="8">
+                                <CheckBox Content="含调拨和盘点" IsChecked="{Binding IncludeAdjustmentInQuery}"
+                                          FontWeight="SemiBold" VerticalAlignment="Center" Cursor="Hand"/>
+                            </Border>
                         </Grid>
-                        <CheckBox Grid.Column="2" Content="含调拨和盘点" IsChecked="{Binding IncludeAdjustmentInQuery}"
-                                  VerticalAlignment="Center" Margin="0,0,12,0"/>
-                        <StackPanel Grid.Column="3" Orientation="Horizontal">
-                            <Button Content="刷新查询" Style="{StaticResource Primary}" Command="{Binding QueryCommand}" Margin="0,0,24,0"/>
-                            <Button Content="作废选中单据" Style="{StaticResource SoftDanger}" Click="OnVoidSelectedDocument" Margin="0"/>
-                        </StackPanel>
-                    </Grid>
+                        <!-- 第二行：搜索 + 刷新；作废用竖线和刷新隔开，没选中能作废的单时变灰 -->
+                        <Grid Margin="0,2,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid Grid.Column="0" Margin="0,0,10,0">
+                                <TextBox Text="{Binding QuerySearch, UpdateSourceTrigger=PropertyChanged}" Padding="12,8,76,8" MinHeight="48"/>
+                                <TextBlock Text="搜型号、颜色或编码" IsHitTestVisible="False" Foreground="{StaticResource Muted}"
+                                           VerticalAlignment="Center" Margin="14,0,80,0" FontSize="16">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasQuerySearch}" Value="False">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <Button Content="清空" Command="{Binding ClearQuerySearchCommand}"
+                                        Visibility="{Binding HasQuerySearch, Converter={StaticResource BoolToVis}}"
+                                        HorizontalAlignment="Right" VerticalAlignment="Center"
+                                        MinHeight="44" MinWidth="72" Padding="12,6" Margin="0,0,6,0" FontSize="15"/>
+                            </Grid>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="刷新查询" Style="{StaticResource Primary}" Command="{Binding QueryCommand}" Margin="0"/>
+                                <Border Margin="16,0,0,0" Padding="16,0,0,0" VerticalAlignment="Center"
+                                        BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0">
+                                    <Button Content="作废选中单据" Style="{StaticResource SoftDanger}" Click="OnVoidSelectedDocument"
+                                            IsEnabled="{Binding CanVoidSelectedDocument}" Margin="0"
+                                            ToolTip="先在左边点选一张进货或出货单，这个按钮才能点"/>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
                 </Border>
                 <Grid Grid.Row="1">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="3*"/>
                         <ColumnDefinition Width="2*"/>
                     </Grid.ColumnDefinitions>
+                    <!-- 左：单据列表，四列 时间 / 进出标签 / 货品 / 数量 -->
                     <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,10,0" Padding="10">
                         <DockPanel>
-                            <TextBlock DockPanel.Dock="Top" Text="单据记录（最多显示 100 单）" FontWeight="Bold" FontSize="17" Margin="4,0,0,8"/>
-                            <ListBox ItemsSource="{Binding Documents}" SelectedItem="{Binding SelectedDocument}" FontSize="16" BorderThickness="0"/>
+                            <StackPanel DockPanel.Dock="Top" Margin="4,0,0,8">
+                                <TextBlock Text="单据记录" FontWeight="Bold" FontSize="18"/>
+                                <TextBlock Text="最多显示 100 单，点一张选中它" FontSize="14" Foreground="{StaticResource Muted}" Margin="0,2,0,0"/>
+                            </StackPanel>
+                            <Grid DockPanel.Dock="Top" Margin="15,0,28,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="116"/>
+                                    <ColumnDefinition Width="76"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="84"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="时间" FontSize="14" FontWeight="Bold" Foreground="{StaticResource Muted}"/>
+                                <TextBlock Grid.Column="1" Text="进出" FontSize="14" FontWeight="Bold" Foreground="{StaticResource Muted}"/>
+                                <TextBlock Grid.Column="2" Text="货品" FontSize="14" FontWeight="Bold" Foreground="{StaticResource Muted}"/>
+                                <TextBlock Grid.Column="3" Text="数量" FontSize="14" FontWeight="Bold" Foreground="{StaticResource Muted}" TextAlignment="Right"/>
+                            </Grid>
+                            <Grid>
+                                <ListBox ItemsSource="{Binding Documents}" SelectedItem="{Binding SelectedDocument}"
+                                         ItemContainerStyle="{StaticResource DocumentItem}"
+                                         HorizontalContentAlignment="Stretch" BorderThickness="0"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="10,8,12,8" MinHeight="44">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="116"/>
+                                                    <ColumnDefinition Width="76"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="84"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="{Binding TimeText}" FontSize="16"
+                                                           Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+                                                <Border Grid.Column="1" x:Name="TagBorder" CornerRadius="6" Padding="8,3"
+                                                        HorizontalAlignment="Left" VerticalAlignment="Center" Background="#E2E8F0">
+                                                    <TextBlock x:Name="TagLabel" Text="{Binding TagText}" FontSize="15"
+                                                               FontWeight="Bold" Foreground="#475569" TextAlignment="Center" MinWidth="40"/>
+                                                </Border>
+                                                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                    <TextBlock Text="{Binding ProductText}" Style="{StaticResource DocProduct}"/>
+                                                    <TextBlock Text="{Binding SubText}" FontSize="14" Foreground="{StaticResource Muted}"
+                                                               TextWrapping="Wrap" Margin="0,2,0,0"
+                                                               Visibility="{Binding HasSubText, Converter={StaticResource BoolToVis}}"/>
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="3" Text="{Binding QuantityText}" Style="{StaticResource DocQuantity}"/>
+                                            </Grid>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding TagKind}" Value="Purchase">
+                                                    <Setter TargetName="TagBorder" Property="Background" Value="{StaticResource SuccessSurface}"/>
+                                                    <Setter TargetName="TagLabel" Property="Foreground" Value="{StaticResource SuccessInk}"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding TagKind}" Value="Sale">
+                                                    <Setter TargetName="TagBorder" Property="Background" Value="#EBF5FF"/>
+                                                    <Setter TargetName="TagLabel" Property="Foreground" Value="#1D4ED8"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding TagKind}" Value="Transfer">
+                                                    <Setter TargetName="TagBorder" Property="Background" Value="#F3E8FF"/>
+                                                    <Setter TargetName="TagLabel" Property="Foreground" Value="#6B21A8"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding TagKind}" Value="Adjust">
+                                                    <Setter TargetName="TagBorder" Property="Background" Value="{StaticResource WarningSurface}"/>
+                                                    <Setter TargetName="TagLabel" Property="Foreground" Value="{StaticResource Warning}"/>
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <!-- 空状态：居中大白话，不留一片空白让人以为坏了 -->
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
+                                            Visibility="{Binding IsDocumentsEmpty, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="这段时间没有单据" FontSize="20" FontWeight="Bold" TextAlignment="Center"
+                                               Foreground="{StaticResource Muted}"/>
+                                    <TextBlock Text="换个时间看看，或把上面的搜索框清空" FontSize="16" TextAlignment="Center"
+                                               Foreground="{StaticResource Muted}" Margin="0,8,0,0"/>
+                                </StackPanel>
+                            </Grid>
                         </DockPanel>
                     </Border>
+                    <!-- 右：每种货进出多少，一种货一张卡片 -->
                     <Border Grid.Column="1" Style="{StaticResource Card}" Padding="10">
                         <DockPanel>
-                            <TextBlock DockPanel.Dock="Top" Text="按货品分类汇总（仅有效进货/出货）" FontWeight="Bold" FontSize="17" Margin="4,0,0,8"/>
-                            <ListBox ItemsSource="{Binding Summary}" FontSize="16" BorderThickness="0"/>
+                            <StackPanel DockPanel.Dock="Top" Margin="4,0,0,8">
+                                <TextBlock Text="这段时间，进了多少、卖了多少" FontWeight="Bold" FontSize="18" TextWrapping="Wrap"/>
+                                <TextBlock Text="只算没作废的进货和出货" FontSize="14" Foreground="{StaticResource Muted}" Margin="0,2,0,0"/>
+                            </StackPanel>
+                            <Grid>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <ItemsControl ItemsSource="{Binding Summary}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{StaticResource SubtleSurface}" BorderBrush="{StaticResource Line}"
+                                                        BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,8">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                            <TextBlock Text="{Binding NameText}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                                                <Border x:Name="TagBorder" CornerRadius="6" Padding="8,3"
+                                                                        VerticalAlignment="Center" Background="#E2E8F0">
+                                                                    <TextBlock x:Name="TagLabel" Text="{Binding TagText}" FontSize="15"
+                                                                               FontWeight="Bold" Foreground="#475569" TextAlignment="Center" MinWidth="40"/>
+                                                                </Border>
+                                                                <TextBlock Style="{StaticResource SummaryColor}">
+                                                                    <Run Text="颜色 "/><Run Text="{Binding ColorText}"/>
+                                                                </TextBlock>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                        <TextBlock Grid.Column="1" Text="{Binding QuantityText}" Style="{StaticResource DocQuantity}"/>
+                                                    </Grid>
+                                                </Border>
+                                                <DataTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding TagKind}" Value="Purchase">
+                                                        <Setter TargetName="TagBorder" Property="Background" Value="{StaticResource SuccessSurface}"/>
+                                                        <Setter TargetName="TagLabel" Property="Foreground" Value="{StaticResource SuccessInk}"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding TagKind}" Value="Sale">
+                                                        <Setter TargetName="TagBorder" Property="Background" Value="#EBF5FF"/>
+                                                        <Setter TargetName="TagLabel" Property="Foreground" Value="#1D4ED8"/>
+                                                    </DataTrigger>
+                                                </DataTemplate.Triggers>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
+                                            Visibility="{Binding IsSummaryEmpty, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="这段时间没有进货、出货" FontSize="20" FontWeight="Bold" TextAlignment="Center"
+                                               Foreground="{StaticResource Muted}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="所以右边没有汇总" FontSize="16" TextAlignment="Center"
+                                               Foreground="{StaticResource Muted}" Margin="0,8,0,0"/>
+                                </StackPanel>
+                            </Grid>
                         </DockPanel>
                     </Border>
                 </Grid>

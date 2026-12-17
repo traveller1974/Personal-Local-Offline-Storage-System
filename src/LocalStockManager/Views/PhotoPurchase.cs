@@ -348,7 +348,8 @@ public sealed class PhotoPurchaseWindow : Window
             Header = "类型",
             ItemsSource = ReviewRow.TypeNames,
             SelectedItemBinding = new Binding("TypeName") { UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged },
-            Width = 96
+            // 下拉框统一美化后箭头区变宽，列宽跟着放宽，「充电器」三个字不被箭头挤掉
+            Width = 124
         });
         grid.Columns.Add(TextColumn("名称", "Name", 1.3));
         grid.Columns.Add(TextColumn("规格/型号", "Spec", 1.7));

@@ -7,9 +7,25 @@ using LocalStockManager.Core;
 
 namespace LocalStockManager.ViewModels;
 
-public sealed record DocumentListItem(DocumentRecord Record, string Text)
+/// <summary>查单据左列表的一行：时间 / 进出标签 / 货品 / 带符号数量四列，
+/// 渠道备注等次要信息放货品名下面一行小字，不挤主信息。</summary>
+public sealed record DocumentListItem(
+    DocumentRecord Record, string TimeText, string TagText, string TagKind,
+    string ProductText, string SubText, string QuantityText, string QuantitySign, bool IsVoided)
 {
-    public override string ToString() => Text;
+    public bool HasSubText => SubText.Length > 0;
+    public override string ToString() => $"{TimeText} {TagText} {ProductText} {QuantityText}";
+}
+
+/// <summary>查单据右汇总的一张货品卡片：名字规格 / 颜色 / 进出标签 / 数量。</summary>
+public sealed record SummaryListItem(
+    string NameText, string ColorText, bool HasColor, string TagText, string TagKind,
+    string QuantityText, string QuantitySign);
+
+/// <summary>「更早的」下拉里的一项：大白话名字 + 对应的日期范围。</summary>
+public sealed record PresetOption(string Label, DatePreset Preset)
+{
+    public override string ToString() => Label;
 }
 
 public sealed partial class MainViewModel(StockService service) : ObservableObject
@@ -17,7 +33,7 @@ public sealed partial class MainViewModel(StockService service) : ObservableObje
     public StockService Service { get; } = service;
     public ObservableCollection<Product> Products { get; } = [];
     public ObservableCollection<DocumentListItem> Documents { get; } = [];
-    public ObservableCollection<string> Summary { get; } = [];
+    public ObservableCollection<SummaryListItem> Summary { get; } = [];
 
     [ObservableProperty] private string _search = "";
     [ObservableProperty] private bool _onlyLowStock;
@@ -32,12 +48,29 @@ public sealed partial class MainViewModel(StockService service) : ObservableObje
     private DispatcherTimer? undoBannerTimer;
 
     [ObservableProperty] private string _querySearch = "";
-    [ObservableProperty] private int _presetIndex;
+    // 日期筛选：今天/昨天/近7天/近30天是大按钮单选，更早的范围（上个月等）收进「更早的」下拉，
+    // 常用的摆在眼前、低频的不占地方，原有范围一个不少。
+    [ObservableProperty] private DatePreset _selectedPreset = DatePreset.Today;
+    [ObservableProperty] private PresetOption? _selectedOlderPreset;
     [ObservableProperty] private bool _includeAdjustmentInQuery;
     [ObservableProperty] private DocumentListItem? _selectedDocument;
     [ObservableProperty] private string _queryStatus = "左边是单据（最多显示 100 单），右边是分类汇总。";
 
-    public string[] Presets { get; } = ["今天", "昨天", "最近7天", "上个月", "最近3个月", "最近6个月", "去年"];
+    public PresetOption[] OlderPresets { get; } =
+    [
+        new("上个月", DatePreset.PreviousMonth),
+        new("近3个月", DatePreset.Last3Months),
+        new("近6个月", DatePreset.Last6Months),
+        new("去年", DatePreset.PreviousYear)
+    ];
+
+    /// <summary>选中的单据能不能作废：没选、已作废、调拨盘点都不能，按钮据此变灰。</summary>
+    public bool CanVoidSelectedDocument =>
+        SelectedDocument is { } item && DocumentDisplay.CanVoid(item.Record.Kind, item.Record.Status);
+    public bool IsDocumentsEmpty => Documents.Count == 0;
+    public bool IsSummaryEmpty => Summary.Count == 0;
+    /// <summary>「更早的」下拉还没选时，框里显示的提示字。</summary>
+    public bool HasOlderPreset => SelectedOlderPreset != null;
     public Func<Product, bool>? ConfirmPullFromStore { get; set; }
 
     public bool HasSearch => !string.IsNullOrWhiteSpace(Search);
@@ -56,7 +89,26 @@ public sealed partial class MainViewModel(StockService service) : ObservableObje
 
     partial void OnSelectedChanged(Product? value) => UpdateSelectedSummary();
 
-    partial void OnPresetIndexChanged(int value) => Query();
+    partial void OnSelectedPresetChanged(DatePreset value) => Query();
+
+    partial void OnSelectedOlderPresetChanged(PresetOption? value)
+    {
+        OnPropertyChanged(nameof(HasOlderPreset));
+        if (value != null) SelectedPreset = value.Preset;
+    }
+
+    partial void OnSelectedDocumentChanged(DocumentListItem? value) =>
+        OnPropertyChanged(nameof(CanVoidSelectedDocument));
+
+    /// <summary>点日期大按钮：切到对应范围，并把「更早的」下拉清空回提示字。</summary>
+    [RelayCommand]
+    private void SelectPreset(string presetName)
+    {
+        SelectedOlderPreset = null;
+        var preset = Enum.Parse<DatePreset>(presetName);
+        if (SelectedPreset == preset) Query();
+        else SelectedPreset = preset;
+    }
 
     partial void OnIncludeAdjustmentInQueryChanged(bool value) => Query();
 
@@ -172,27 +224,62 @@ public sealed partial class MainViewModel(StockService service) : ObservableObje
     {
         try
         {
-            var preset = (DatePreset)PresetIndex;
             var today = DateOnly.FromDateTime(DateTime.Now);
-            var (start, end) = Rules.Dates(preset, today);
+            var (start, end) = Rules.Dates(SelectedPreset, today);
             var filter = new QueryFilter(start, end, Search: QuerySearch, Inventory: IncludeAdjustmentInQuery);
+            var keepId = SelectedDocument?.Record.Id;
             Documents.Clear();
             foreach (var doc in Service.QueryPage(filter, 0, 100).Items)
             {
-                var time = FormatTime(doc.OccurredAt, today);
-                var kind = Rules.KindName(doc.Kind);
-                var channel = doc.Channel.Length > 0 ? $"（{doc.Channel}）" : "";
-                var lines = string.Join("；", doc.Lines.Select(l => $"{l.Name} {l.Spec} {l.ColorText} ×{l.Quantity}".Trim()));
-                var voidMark = doc.Status == RecordStatus.Voided ? "【已作废】" : "";
-                var reason = doc.Reason.Length > 0 ? $"｜备注：{doc.Reason}" : "";
-                Documents.Add(new(doc, $"[{time}] {kind}{channel} {voidMark}｜ {lines}{reason}"));
+                // 货品名：颜色没记录就跳过不拼（和主界面「当前选中」一致），不写「未记录」免得像报错；
+                // 多种货时每种后面带 ×数量，单种货数量只在右边数量列显示，不重复。
+                var multi = doc.Lines.Count > 1;
+                var product = string.Join("；", doc.Lines.Select(l =>
+                {
+                    var name = string.Join(" ", new[] { l.Name, l.Spec, DocumentDisplay.HasColor(l.Color) ? l.Color! : "" }
+                        .Where(part => !string.IsNullOrWhiteSpace(part)));
+                    return multi ? $"{name} ×{l.Quantity}" : name;
+                }));
+                var subParts = new List<string>();
+                if (doc.Channel.Length > 0) subParts.Add(doc.Channel);
+                if (doc.Status == RecordStatus.Voided) subParts.Add("这张已经作废，库存已恢复");
+                if (doc.Reason.Length > 0) subParts.Add($"备注：{doc.Reason}");
+                var totalQuantity = doc.Lines.Sum(l => l.Quantity);
+                var netDelta = doc.Lines.Sum(l => l.WarehouseDelta + l.StoreDelta);
+                Documents.Add(new DocumentListItem(
+                    doc,
+                    FormatTime(doc.OccurredAt, today),
+                    DocumentDisplay.TagText(doc.Kind, doc.Status),
+                    DocumentDisplay.TagKind(doc.Kind, doc.Status),
+                    product,
+                    string.Join(" · ", subParts),
+                    DocumentDisplay.QuantityText(doc.Kind, totalQuantity, netDelta),
+                    DocumentDisplay.QuantitySign(doc.Kind, totalQuantity, netDelta),
+                    doc.Status == RecordStatus.Voided));
             }
+            // 刷新后尽量还选中原来那张；找不到了就取消选中，作废按钮随之变灰，不会作废错单。
+            SelectedDocument = Documents.FirstOrDefault(d => d.Record.Id == keepId);
             Summary.Clear();
             foreach (var row in Service.Summarize(new GroupFields(), ledger: filter))
-                Summary.Add($"{row.TypeText} {row.Name} {row.Spec} {row.Color}｜{row.KindText}（{row.Channel}）共 {row.Quantity} {row.Unit}");
+            {
+                var name = string.Join(" ", new[] { row.TypeText, row.Name, row.Spec }
+                    .Where(part => !string.IsNullOrWhiteSpace(part)));
+                var kind = Enum.TryParse<DocumentKind>(row.Kind, out var k) ? k : DocumentKind.Purchase;
+                if (row.Channel.Length > 0) name = $"{name}（{row.Channel}）";
+                Summary.Add(new SummaryListItem(
+                    name,
+                    DocumentDisplay.ColorText(row.Color),
+                    DocumentDisplay.HasColor(row.Color),
+                    DocumentDisplay.TagText(kind, RecordStatus.Valid),
+                    DocumentDisplay.TagKind(kind, RecordStatus.Valid),
+                    DocumentDisplay.SummaryQuantityText(row.Kind, row.Quantity, row.Unit),
+                    kind == DocumentKind.Sale ? "Negative" : "Positive"));
+            }
+            OnPropertyChanged(nameof(IsDocumentsEmpty));
+            OnPropertyChanged(nameof(IsSummaryEmpty));
             QueryStatus = Documents.Count == 0
                 ? "这段时间没有查到单据。可以换个时间范围，或清空搜索框试试。"
-                : $"查到 {Documents.Count} 张单据（最多显示 100 张），右边是分类汇总。";
+                : $"查到 {Documents.Count} 张单据（最多显示 100 张），右边是这段时间每种货进出多少。";
         }
         catch (BusinessException ex) { QueryStatus = ex.Message; }
     }
