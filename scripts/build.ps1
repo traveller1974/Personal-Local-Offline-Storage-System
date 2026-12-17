@@ -1,4 +1,4 @@
-# 本地 Windows 构建：还原 -> 测试 -> 发布自包含 win-x64 -> 打 zip 并算 SHA-256。
+﻿# 本地 Windows 构建：还原 -> 测试 -> 发布自包含 win-x64 -> 打 zip 并算 SHA-256。
 # 用法：powershell -ExecutionPolicy Bypass -File scripts/build.ps1 [-Version 2.0.0]
 param([string]$Version = "2.0.0")
 $ErrorActionPreference = "Stop"
