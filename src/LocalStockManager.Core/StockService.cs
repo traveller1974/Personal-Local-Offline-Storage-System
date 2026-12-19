@@ -75,7 +75,7 @@ public sealed partial class StockService
     {
         lock (gate)
         {
-            using var cn = Connect(); using var cmd = Command(cn, null, $"SELECT {ProductColumns} FROM Product p JOIN StockBalance b ON p.Id=b.ProductId WHERE ($active=1 OR p.Active=1) AND (instr(lower(p.Name),lower($search))>0 OR instr(lower(p.Spec),lower($search))>0 OR instr(lower(COALESCE(p.Color,'')),lower($search))>0 OR instr(lower(COALESCE(p.MaterialCode,'')),lower($search))>0 OR instr(lower(COALESCE(p.Note,'')),lower($search))>0 OR instr(lower(COALESCE(p.FitModels,'')),lower($search))>0 OR instr(lower(COALESCE(p.Location,'')),lower($search))>0) ORDER BY p.Name,p.Spec,p.Id",("$active",includeInactive?1:0),("$search",search.Trim()));
+            using var cn = Connect(); using var cmd = Command(cn, null, $"SELECT {ProductColumns} FROM Product p JOIN StockBalance b ON p.Id=b.ProductId WHERE ($active=1 OR p.Active=1) AND {ProductSearchCondition("p", "$search")} ORDER BY p.Name,p.Spec,p.Id",("$active",includeInactive?1:0),("$search",search.Trim()));
             using var r = cmd.ExecuteReader(); var items = new List<Product>(); while (r.Read()) items.Add(ReadProduct(r));
             return items;
         }

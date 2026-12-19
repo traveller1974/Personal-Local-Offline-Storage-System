@@ -5,8 +5,6 @@ namespace LocalStockManager.Core;
 public sealed record LedgerRow(string Number,string OccurredAt,DocumentKind Kind,string Channel,RecordStatus Status,string VoidAt,string Reason,DocumentLine Line);
 public sealed partial class StockService
 {
-    public bool HasPhotoHash(string hash)
-    { lock (gate) { using var cn = Connect(); return Convert.ToInt64(Scalar(cn, null, "SELECT COUNT(*) FROM Attachment WHERE instr(Metadata,$hash)>0", ("$hash", hash))) > 0; } }
     private const string LineColumns="l.ProductId,l.Name,l.Spec,l.Unit,l.Quantity,l.WarehouseDelta,l.StoreDelta,l.LineOrder,l.PhotoOrder,l.OriginalOrder,l.Type,l.Color,l.MaterialCode,l.Marker,l.RawUnit,l.RawName,l.ReviewNote";
     private static DocumentLine ReadLine(SqliteDataReader r)=>new(r.GetInt64(0),r.GetString(1),r.GetString(2),r.GetString(3),r.GetInt64(4),r.GetInt64(5),r.GetInt64(6),r.GetInt32(7),r.GetInt32(8),r.GetString(9),Enum.Parse<ProductType>(r.GetString(10)),r.IsDBNull(11)?null:r.GetString(11),r.IsDBNull(12)?null:r.GetString(12),r.GetString(13),r.GetString(14),r.GetString(15),r.GetString(16));
     private static string IdentityWhere(string alias,ProductFilter? f,List<(string Key,object? Value)> args)
@@ -26,8 +24,10 @@ public sealed partial class StockService
     }
     private static string SearchWhere(string alias,string search,List<(string Key,object? Value)> args)
     {args.Add(("$search",search.Trim()));return $"(instr(lower({alias}.Name),lower($search))>0 OR instr(lower({alias}.Spec),lower($search))>0 OR instr(lower(COALESCE({alias}.Color,'')),lower($search))>0 OR instr(lower(COALESCE({alias}.MaterialCode,'')),lower($search))>0)";}
+    private static string ProductSearchCondition(string alias,string paramName)=>
+        $"(instr(lower({alias}.Name),lower({paramName}))>0 OR instr(lower({alias}.Spec),lower({paramName}))>0 OR instr(lower(COALESCE({alias}.Color,'')),lower({paramName}))>0 OR instr(lower(COALESCE({alias}.MaterialCode,'')),lower({paramName}))>0 OR instr(lower(COALESCE({alias}.Note,'')),lower({paramName}))>0 OR instr(lower(COALESCE({alias}.FitModels,'')),lower({paramName}))>0 OR instr(lower(COALESCE({alias}.Location,'')),lower({paramName}))>0)";
     private static string ProductSearchWhere(string alias,string search,List<(string Key,object? Value)> args)
-    {args.Add(("$search",search.Trim()));return $"(instr(lower({alias}.Name),lower($search))>0 OR instr(lower({alias}.Spec),lower($search))>0 OR instr(lower(COALESCE({alias}.Color,'')),lower($search))>0 OR instr(lower(COALESCE({alias}.MaterialCode,'')),lower($search))>0 OR instr(lower(COALESCE({alias}.Note,'')),lower($search))>0 OR instr(lower(COALESCE({alias}.FitModels,'')),lower($search))>0 OR instr(lower(COALESCE({alias}.Location,'')),lower($search))>0)";}
+    {args.Add(("$search",search.Trim()));return ProductSearchCondition(alias,"$search");}
     private static (string Doc,string Line,List<(string Key,object? Value)> Args) QueryWhere(QueryFilter f)
     {
         if(f.Start>f.End)throw new BusinessException("开始日期不能晚于结束日期。");
@@ -70,14 +70,6 @@ public sealed partial class StockService
             }
             return new(docs,count);
         }
-    }
-    public IReadOnlyList<string> FilterCandidates(string field,string search="",int page=0,ProductFilter? filter=null)
-    {
-        if(field is not("Name" or "Spec" or "Color" or "MaterialCode")||page<0)throw new BusinessException("筛选字段无效。");
-        using var cn=Connect();var args=new List<(string Key,object? Value)>{("$text",search),("$offset",(long)page*100)};
-        var where=IdentityWhere("p",filter,args);
-        using var cmd=Command(cn,null,$"SELECT DISTINCT p.{field} FROM Product p WHERE {where} AND p.{field} IS NOT NULL AND instr(lower(p.{field}),lower($text))>0 ORDER BY p.{field} LIMIT 100 OFFSET $offset",args.ToArray());
-        using var r=cmd.ExecuteReader();var result=new List<string>();while(r.Read())result.Add(r.GetString(0));return result;
     }
     public IEnumerable<LedgerRow> Ledger(QueryFilter filter,CancellationToken token=default)
     {

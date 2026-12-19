@@ -17,7 +17,6 @@ public sealed record ProductPhotoCheck(
     long FileLength = 0,
     long LastWriteUtcTicks = 0)
 {
-    public bool HasPhotoPath => Status != ProductPhotoStatus.None;
     public bool IsReady => Status == ProductPhotoStatus.Ready && !string.IsNullOrEmpty(FullPath);
     public bool IsProblem => Status is ProductPhotoStatus.Missing or ProductPhotoStatus.InvalidPath or ProductPhotoStatus.Corrupted;
 }

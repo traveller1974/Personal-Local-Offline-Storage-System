@@ -16,10 +16,7 @@ public sealed partial class StockService
             using var cn = Connect();
             using var cmd = Command(cn, null, $"""
                 SELECT {ProductColumns} FROM Product p JOIN StockBalance b ON b.ProductId=p.Id
-                WHERE p.Active=1 AND (instr(lower(p.Name),lower($s))>0 OR instr(lower(p.Spec),lower($s))>0
-                  OR instr(lower(COALESCE(p.Color,'')),lower($s))>0 OR instr(lower(COALESCE(p.MaterialCode,'')),lower($s))>0
-                  OR instr(lower(COALESCE(p.Note,'')),lower($s))>0 OR instr(lower(COALESCE(p.FitModels,'')),lower($s))>0
-                  OR instr(lower(COALESCE(p.Location,'')),lower($s))>0)
+                WHERE p.Active=1 AND {ProductSearchCondition("p", "$s")}
                 ORDER BY (SELECT COALESCE(SUM(l.Quantity),0) FROM DocumentLine l JOIN Document d ON d.Id=l.DocumentId
                           WHERE l.ProductId=p.Id AND d.Kind='Sale' AND d.Status='Valid') DESC,
                          p.LastUsed DESC, p.Name, p.Spec, p.Id LIMIT $limit

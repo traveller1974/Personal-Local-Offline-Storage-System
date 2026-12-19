@@ -67,12 +67,11 @@ public sealed record StockImpact(Product Product, long WarehouseDelta, long Stor
 {
     public long WarehouseAfter => Product.Warehouse + WarehouseDelta;
     public long StoreAfter => Product.Store + StoreDelta;
-    public long TotalAfter => WarehouseAfter + StoreAfter;
 }
 public sealed record DocumentLine(long ProductId, string Name, string Spec, string Unit, long Quantity, long WarehouseDelta, long StoreDelta,
     int LineOrder = 0, int PhotoOrder = 0, string OriginalOrder = "", ProductType Type = ProductType.Unknown,
     string? Color = null, string? MaterialCode = null, string Marker = "", string RawUnit = "", string RawName = "", string ReviewNote = "")
-{ public string TypeText=>Type==ProductType.Unknown?"未记录":Rules.TypeName(Type);public string ColorText=>Color??"未记录";public string CodeText=>MaterialCode??"未记录"; }
+{ public string TypeText=>Type==ProductType.Unknown?"未记录":Rules.TypeName(Type);public string ColorText=>Color??"未记录"; }
 public sealed record DocumentRecord(string Id, string Number, DocumentKind Kind, string Channel, RecordStatus Status,
     DateOnly BusinessDate, string OccurredAt, string? OriginalId, string? VoidId, string? VoidAt, string Reason,
     IReadOnlyList<DocumentLine> Lines, IReadOnlyList<string> Attachments);
@@ -82,7 +81,7 @@ public sealed record ProductFilter(IReadOnlyList<ProductType>? Types = null, IRe
     IReadOnlyList<string>? Specs = null, IReadOnlyList<string>? Colors = null, string Code = "", bool MissingColor = false);
 public sealed record PageResult<T>(IReadOnlyList<T> Items, long Count);
 public sealed record SummaryRow(string Name, string Spec, string Color, ProductType Type, string Unit, long Warehouse, long Store,
-    long Quantity = 0, string Kind = "", string Channel = "") { public long Total => Warehouse + Store;public string TypeText=>Rules.TypeName(Type);public string KindText=>Enum.TryParse<DocumentKind>(Kind,out var k)?Rules.KindName(k):""; }
+    long Quantity = 0, string Kind = "", string Channel = "") { public long Total => Warehouse + Store;public string TypeText=>Rules.TypeName(Type); }
 public sealed record GroupFields(bool Name = true, bool Spec = true, bool Color = true);
 public sealed record MaintenanceResult(DateOnly Cutoff, int DeletedDocuments, int DeletedPhotos);
 

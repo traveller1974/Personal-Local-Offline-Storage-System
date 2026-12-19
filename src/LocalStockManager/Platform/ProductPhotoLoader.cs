@@ -22,7 +22,7 @@ public sealed record ProductPhotoDisplay(
 
 /// <summary>货品缩略图/预览图按需解码与有界 LRU 缓存。
 /// 1) 键绑定具体文件路径 + 尺寸 + 文件长度 + 修改时间，不同颜色/不同货品绝不串图；
-/// 2) 列表只解码缩略图宽度（默认 200px），避免把整张原图塞进列表导致滚动卡顿；
+/// 2) 列表只解码缩略图宽度（默认 300px），避免把整张原图塞进列表导致滚动卡顿；
 /// 3) 全程内存流解码，读完即释放文件句柄，不锁磁盘文件。</summary>
 public static class ProductPhotoLoader
 {

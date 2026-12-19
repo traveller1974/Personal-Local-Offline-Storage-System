@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -233,6 +232,12 @@ public static class Dialogs
 
     private static long Quantity(TextBox box) => long.Parse(box.Text.Trim(), CultureInfo.InvariantCulture);
 
+    private static Brush PhotoForegroundBrush(ProductPhotoDisplay display) =>
+        (Brush)Application.Current.FindResource(display.IsMissing ? "WarningInk" : display.IsCorrupted ? "DangerInk" : "Muted");
+
+    private static Brush PhotoBackgroundBrush(ProductPhotoDisplay display) =>
+        (Brush)Application.Current.FindResource(display.IsMissing ? "WarningSurface" : display.IsCorrupted ? "DangerSurface" : "SubtleSurface");
+
     /// <summary>直接弹出选照片窗口并保存到当前货品（选完校验可读再入库，避免误选损坏文件覆盖原图）。</summary>
     public static bool PickAndSaveProductPhoto(Window owner, StockService service, Product product)
     {
@@ -331,16 +336,8 @@ public static class Dialogs
             else
             {
                 placeholder.Text = display.DetailMessage;
-                placeholder.Foreground = display.IsMissing
-                    ? (Brush)Application.Current.FindResource("WarningInk")
-                    : display.IsCorrupted
-                        ? (Brush)Application.Current.FindResource("DangerInk")
-                        : (Brush)Application.Current.FindResource("Muted");
-                imageHost.Background = display.IsMissing
-                    ? (Brush)Application.Current.FindResource("WarningSurface")
-                    : display.IsCorrupted
-                        ? (Brush)Application.Current.FindResource("DangerSurface")
-                        : (Brush)Application.Current.FindResource("SubtleSurface");
+                placeholder.Foreground = PhotoForegroundBrush(display);
+                imageHost.Background = PhotoBackgroundBrush(display);
                 imageHost.BorderBrush = (Brush)Application.Current.FindResource("Line");
                 imageHost.Child = placeholder;
                 pickButton.Content = display.IsNone ? "添加照片" : "重选照片";
@@ -420,22 +417,14 @@ public static class Dialogs
         }
         else
         {
-            border.Background = display.IsMissing
-                ? (Brush)Application.Current.FindResource("WarningSurface")
-                : display.IsCorrupted
-                    ? (Brush)Application.Current.FindResource("DangerSurface")
-                    : (Brush)Application.Current.FindResource("SubtleSurface");
+            border.Background = PhotoBackgroundBrush(display);
             border.BorderBrush = (Brush)Application.Current.FindResource("Line");
             border.Child = new TextBlock
             {
                 Text = display.ShortLabel,
                 FontSize = 13,
                 FontWeight = display.IsProblem ? FontWeights.Bold : FontWeights.Normal,
-                Foreground = display.IsMissing
-                    ? (Brush)Application.Current.FindResource("WarningInk")
-                    : display.IsCorrupted
-                        ? (Brush)Application.Current.FindResource("DangerInk")
-                        : (Brush)Application.Current.FindResource("Muted"),
+                Foreground = PhotoForegroundBrush(display),
                 TextAlignment = TextAlignment.Center,
                 TextWrapping = TextWrapping.Wrap,
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -479,9 +468,7 @@ public static class Dialogs
             {
                 Text = "提示：照片文件不见了或损坏，不影响本次操作。",
                 FontSize = 14,
-                Foreground = display.IsMissing
-                    ? (Brush)Application.Current.FindResource("WarningInk")
-                    : (Brush)Application.Current.FindResource("DangerInk"),
+                Foreground = PhotoForegroundBrush(display),
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 4, 0, 0)
             });
@@ -601,18 +588,18 @@ public static class Dialogs
         var pickPhoto = new Button { Margin = new Thickness(0, 4, 8, 4) };
         var viewLarge = new Button { Content = "查看大图", Margin = new Thickness(0, 4, 0, 4), Visibility = Visibility.Collapsed };
 
+        void OpenViewer()
+        {
+            if (!ShowPhotoViewer(form.Window, service, product)) return;
+            product = service.GetProduct(product.Id);
+            photoChanged = true;
+            RefreshPhoto();
+        }
+
         void RefreshPhoto()
         {
             var display = ProductPhotoLoader.Load(service, product.PhotoPath, ProductPhotoLoader.PreviewWidth);
-            previewHost.Content = BuildPhotoBox(display, 240, 160, display.HasImage ? () =>
-            {
-                if (ShowPhotoViewer(form.Window, service, product))
-                {
-                    product = service.GetProduct(product.Id);
-                    photoChanged = true;
-                    RefreshPhoto();
-                }
-            } : null);
+            previewHost.Content = BuildPhotoBox(display, 240, 160, display.HasImage ? OpenViewer : null);
             pickPhoto.Content = display.Status switch
             {
                 ProductPhotoStatus.Ready => "换一张照片",
@@ -623,9 +610,7 @@ public static class Dialogs
             if (display.IsProblem)
             {
                 photoHint.Text = display.DetailMessage;
-                photoHint.Foreground = display.IsMissing
-                    ? (Brush)Application.Current.FindResource("WarningInk")
-                    : (Brush)Application.Current.FindResource("DangerInk");
+                photoHint.Foreground = PhotoForegroundBrush(display);
                 photoHint.Visibility = Visibility.Visible;
             }
             else
@@ -641,15 +626,7 @@ public static class Dialogs
             photoChanged = true;
             RefreshPhoto();
         };
-        viewLarge.Click += (_, _) =>
-        {
-            if (ShowPhotoViewer(form.Window, service, product))
-            {
-                product = service.GetProduct(product.Id);
-                photoChanged = true;
-                RefreshPhoto();
-            }
-        };
+        viewLarge.Click += (_, _) => OpenViewer();
 
         RefreshPhoto();
         form.AddElement(previewHost);

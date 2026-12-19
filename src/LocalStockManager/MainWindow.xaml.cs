@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -11,7 +10,7 @@ using LocalStockManager.Views;
 
 namespace LocalStockManager;
 
-/// <summary>表格行货品缩略图转换器：按需解码 200px 缩略图并命中内存 LRU 缓存，不锁文件、不串图。</summary>
+/// <summary>表格行货品缩略图转换器：按需解码 300px 缩略图并命中内存 LRU 缓存，不锁文件、不串图。</summary>
 public sealed class ProductPhotoConverter : IMultiValueConverter
 {
     public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)

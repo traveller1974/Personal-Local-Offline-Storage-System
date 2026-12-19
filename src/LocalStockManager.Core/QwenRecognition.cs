@@ -42,14 +42,6 @@ public sealed class QwenRecognitionService(HttpClient client, QwenConfiguration 
         catch (Shared.RecognitionException ex) { throw new BusinessException(ex.Message); }
     }
 }
-public sealed class ProviderRecognitionService(HttpClient client, Shared.RecognitionConfiguration configuration, Shared.RecognitionContext? context = null) : IRecognitionService
-{
-    public async Task<RecognitionResult> RecognizeAsync(string confirmedImage, CancellationToken cancellationToken = default)
-    {
-        try { return RecognitionMapping.Map(await Shared.RecognitionProviderFactory.Create(client, configuration, context).RecognizeAsync(confirmedImage, cancellationToken)); }
-        catch (Shared.RecognitionException ex) { throw new BusinessException(ex.Message); }
-    }
-}
 public static class RecognitionParser
 {
     public static RecognitionResult Parse(string text)
