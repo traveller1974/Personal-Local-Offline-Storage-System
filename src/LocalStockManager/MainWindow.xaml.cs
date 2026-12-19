@@ -57,11 +57,19 @@ public partial class MainWindow : Window
         {
             service = new StockService(directory);
             service.Maintain();
-            try { service.AutoBackupIfDue(); } catch { /* 自动备份失败不挡记账，设置里可手动备份 */ }
+            try { service.AutoBackupIfDue(); }
+            catch (Exception ex) { service.LogDiagnosticNote($"自动备份失败：{ex.GetType().Name}: {ex.Message}"); }
         }
         catch (BusinessException ex)
         {
             MessageBox.Show(ex.Message, "打不开库存", MessageBoxButton.OK, MessageBoxImage.Warning);
+            Application.Current.Shutdown();
+            return;
+        }
+        catch (Exception ex)
+        {
+            App.TryLogCrash("启动异常", ex);
+            MessageBox.Show("打不开库存数据，请关掉其他占用窗口后再试；如果还是打不开，请联系儿子查看。", "打不开库存", MessageBoxButton.OK, MessageBoxImage.Warning);
             Application.Current.Shutdown();
             return;
         }

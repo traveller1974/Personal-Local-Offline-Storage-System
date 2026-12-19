@@ -151,7 +151,7 @@ public sealed partial class MainViewModel(StockService service) : ObservableObje
         {
             var keep = Selected?.Id;
             Products.Clear();
-            var items = Service.QuickProducts(Search);
+            var items = Service.QuickProducts(Search, limit: OnlyLowStock ? 1000 : 200);
             var filtered = OnlyLowStock ? items.Where(p => p.IsLowStock()).ToList() : items;
             foreach (var p in filtered) Products.Add(p);
             IsEmptyLibrary = Products.Count == 0 && string.IsNullOrWhiteSpace(Search) && !OnlyLowStock;

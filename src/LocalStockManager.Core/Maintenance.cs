@@ -17,18 +17,23 @@ public sealed partial class StockService
             if(Convert.ToInt64(Scalar(cn,null,"SELECT COUNT(*) FROM Product p LEFT JOIN StockBalance b ON p.Id=b.ProductId LEFT JOIN CarryForward c ON p.Id=c.ProductId WHERE b.ProductId IS NULL OR c.ProductId IS NULL"))!=0)
                 throw new BusinessException("货品缺少余额或结转记录，请从备份恢复。");
             var sql="""
-                SELECT p.Id,b.Warehouse,b.Store,
+                SELECT p.Id,p.Type,b.Warehouse,b.Store,
                     COALESCE(c.Warehouse,0)+COALESCE(SUM(l.WarehouseDelta),0),
                     COALESCE(c.Store,0)+COALESCE(SUM(l.StoreDelta),0)
                 FROM Product p JOIN StockBalance b ON p.Id=b.ProductId
                 LEFT JOIN CarryForward c ON p.Id=c.ProductId LEFT JOIN DocumentLine l ON p.Id=l.ProductId
-                GROUP BY p.Id,b.Warehouse,b.Store,c.Warehouse,c.Store
+                GROUP BY p.Id,p.Type,b.Warehouse,b.Store,c.Warehouse,c.Store
                 """;
             using var check=Command(cn,null,sql); using var reader=check.ExecuteReader();
             while(reader.Read())
             {
-                var w=reader.GetInt64(1); var s=reader.GetInt64(2); Rules.Balance(w,s);
-                if(w!=reader.GetInt64(3)||s!=reader.GetInt64(4)) throw new BusinessException("库存余额与流水不一致，请从备份恢复。禁止继续记账。");
+                var type=Enum.Parse<ProductType>(reader.GetString(1));
+                var w=reader.GetInt64(2); var s=reader.GetInt64(3);
+                if(w>Rules.MaxQuantity||s>Rules.MaxQuantity||w+s>Rules.MaxQuantity)
+                    throw new BusinessException("库存合计超过允许上限，操作未记账。");
+                if(type!=ProductType.Accessory&&(w<0||s<0))
+                    throw new BusinessException("仓库或店面库存不足，操作未记账。请先调整库存分布或核对单据。");
+                if(w!=reader.GetInt64(4)||s!=reader.GetInt64(5)) throw new BusinessException("库存余额与流水不一致，请从备份恢复。禁止继续记账。");
             }
         }
     }
@@ -71,7 +76,7 @@ public sealed partial class StockService
     private int CleanupPhotos(SqliteConnection cn)
     {
         var used=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        using(var cmd=Command(cn,null,"SELECT Path FROM Attachment")) using(var r=cmd.ExecuteReader()) { while(r.Read()) used.Add(ManagedPath(r.GetString(0))); }
+        using(var cmd=Command(cn,null,"SELECT Path FROM Attachment UNION SELECT PhotoPath FROM Product WHERE PhotoPath IS NOT NULL")) using(var r=cmd.ExecuteReader()) { while(r.Read()) used.Add(ManagedPath(r.GetString(0))); }
         var count=0;
         foreach(var file in Directory.EnumerateFiles(Path.Combine(DataDirectory,"photos")))
         {
@@ -83,6 +88,7 @@ public sealed partial class StockService
         Run(cn,null,"PRAGMA wal_checkpoint(TRUNCATE);");
         return count;
     }
+    public void LogDiagnosticNote(string message) => LogMaintenance(message);
     private void LogMaintenance(string message)
     {
         try { File.AppendAllText(Path.Combine(DataDirectory,"maintenance.log"),$"{clock.Now:O} {message}{Environment.NewLine}"); } catch { }
@@ -143,8 +149,8 @@ public sealed partial class StockService
                 using(var source=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=Path.Combine(staging,"stock.db"),Mode=SqliteOpenMode.ReadOnly,Pooling=false}.ToString()))
                 {source.Open();if(Convert.ToInt32(Scalar(source,null,"PRAGMA user_version")) is not (1 or 2 or 3))throw new BusinessException("备份数据库结构版本不兼容。");}
                 var candidate=new StockService(staging,clock); candidate.ValidateIntegrity();
-                using(var cn=candidate.Connect()) using(var cmd=Command(cn,null,"SELECT Path FROM Attachment")) using(var r=cmd.ExecuteReader())
-                    while(r.Read()) if(!File.Exists(candidate.ManagedPath(r.GetString(0))))throw new BusinessException("备份缺少货单照片。");
+                using(var cn=candidate.Connect()) using(var cmd=Command(cn,null,"SELECT Path FROM Attachment UNION SELECT PhotoPath FROM Product WHERE PhotoPath IS NOT NULL")) using(var r=cmd.ExecuteReader())
+                    while(r.Read()) if(!File.Exists(candidate.ManagedPath(r.GetString(0))))throw new BusinessException("备份缺少货单或货品照片。");
                 candidate.Maintain(); File.Delete(Path.Combine(staging,"manifest.json"));
                 Directory.Move(DataDirectory,rollback);
                 try { Directory.Move(staging,DataDirectory); swapped=true; }

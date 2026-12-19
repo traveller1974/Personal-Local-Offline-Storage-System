@@ -25,7 +25,7 @@ public sealed partial class StockService
         return conditions.Count==0?"1=1":string.Join(" AND ",conditions);
     }
     private static string SearchWhere(string alias,string search,List<(string Key,object? Value)> args)
-    {args.Add(("$search",search));return $"(instr(lower({alias}.Name),lower($search))>0 OR instr(lower({alias}.Spec),lower($search))>0 OR instr(lower(COALESCE({alias}.MaterialCode,'')),lower($search))>0)";}
+    {args.Add(("$search",search.Trim()));return $"(instr(lower({alias}.Name),lower($search))>0 OR instr(lower({alias}.Spec),lower($search))>0 OR instr(lower(COALESCE({alias}.Color,'')),lower($search))>0 OR instr(lower(COALESCE({alias}.MaterialCode,'')),lower($search))>0)";}
     private static (string Doc,string Line,List<(string Key,object? Value)> Args) QueryWhere(QueryFilter f)
     {
         if(f.Start>f.End)throw new BusinessException("开始日期不能晚于结束日期。");

@@ -94,10 +94,13 @@ public sealed partial class StockService
         {
             using(var target=new SqliteConnection(new SqliteConnectionStringBuilder{DataSource=Path.Combine(temp,"stock.db"),Pooling=false}.ToString()))
             { target.Open(); source.BackupDatabase(target); }
-            using(var cmd=Command(source,null,"SELECT Path FROM Attachment")) using(var r=cmd.ExecuteReader())
+            var version=Convert.ToInt32(Scalar(source,null,"PRAGMA user_version"));
+            var photoSql=version>=3
+                ?"SELECT Path FROM Attachment UNION SELECT PhotoPath FROM Product WHERE PhotoPath IS NOT NULL"
+                :"SELECT Path FROM Attachment";
+            using(var cmd=Command(source,null,photoSql)) using(var r=cmd.ExecuteReader())
                 while(r.Read()) { var relative=r.GetString(0);var target=Path.Combine(temp,relative);Directory.CreateDirectory(Path.GetDirectoryName(target)!);File.Copy(ManagedPath(relative),target); }
             var files=Directory.GetFiles(temp,"*",SearchOption.AllDirectories).ToDictionary(f=>Path.GetRelativePath(temp,f).Replace('\\','/'),Hash);
-            var version=Convert.ToInt32(Scalar(source,null,"PRAGMA user_version"));
             File.WriteAllText(Path.Combine(temp,"manifest.json"),JsonSerializer.Serialize(new BackupManifest(version,files)));
             ZipFile.CreateFromDirectory(temp,Path.Combine(folder,$"{clock.Now:yyyyMMdd-HHmmss}-{label}-{Guid.NewGuid():N}.stockbackup"));
         }

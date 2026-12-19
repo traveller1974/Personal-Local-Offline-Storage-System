@@ -34,6 +34,7 @@ public sealed partial class ReviewRow : ObservableObject
     [ObservableProperty] private bool _isChecked;
     [ObservableProperty] private string _hint = "";
     [ObservableProperty] private string _productText = "还没选货品";
+    private bool applyingProduct;
     public long? ProductId { get; set; }
     public bool Edited { get; set; }
     public bool ManuallySelected { get; set; }
@@ -53,6 +54,34 @@ public sealed partial class ReviewRow : ObservableObject
         (ProductId == null && Name.Trim().Length == 0 && !(Type == ProductType.Accessory && Spec.Trim().Length > 0)) ||
         Hint.Length > 0;
 
+    public void ApplyProduct(Product product, string text)
+    {
+        applyingProduct = true;
+        try
+        {
+            ProductId = product.Id;
+            Name = product.Name;
+            Spec = product.Spec;
+            Color = product.Color ?? "";
+            Code = product.MaterialCode ?? "";
+            TypeIndex = product.Type is >= ProductType.Vehicle and <= ProductType.Accessory ? (int)product.Type - 1 : 4;
+            ProductText = text;
+        }
+        finally { applyingProduct = false; }
+    }
+
+    private void InvalidateMatchedProduct()
+    {
+        if (applyingProduct) return;
+        Edited = true;
+        if (ProductId != null)
+        {
+            ProductId = null;
+            ManuallySelected = false;
+            ProductText = "资料已改，请重选或入库时新建";
+        }
+    }
+
     public void StepQuantity(int delta)
     {
         var current = IntegerInput.TryParse(QuantityText.Trim(), 0, out var v) ? v : 0;
@@ -60,16 +89,16 @@ public sealed partial class ReviewRow : ObservableObject
         QuantityText = next.ToString(CultureInfo.InvariantCulture);
     }
 
-    partial void OnNameChanged(string value) { Edited = true; OnPropertyChanged(nameof(NeedsAttention)); }
-    partial void OnSpecChanged(string value) { Edited = true; OnPropertyChanged(nameof(NeedsAttention)); }
-    partial void OnColorChanged(string value) { Edited = true; }
-    partial void OnCodeChanged(string value) { Edited = true; }
-    partial void OnQuantityTextChanged(string value) { Edited = true; OnPropertyChanged(nameof(NeedsAttention)); }
+    partial void OnNameChanged(string value) { InvalidateMatchedProduct(); OnPropertyChanged(nameof(NeedsAttention)); }
+    partial void OnSpecChanged(string value) { InvalidateMatchedProduct(); OnPropertyChanged(nameof(NeedsAttention)); }
+    partial void OnColorChanged(string value) { InvalidateMatchedProduct(); }
+    partial void OnCodeChanged(string value) { InvalidateMatchedProduct(); }
+    partial void OnQuantityTextChanged(string value) { if (!applyingProduct) Edited = true; OnPropertyChanged(nameof(NeedsAttention)); }
     partial void OnHintChanged(string value) { OnPropertyChanged(nameof(NeedsAttention)); }
     partial void OnProductTextChanged(string value) { OnPropertyChanged(nameof(NeedsAttention)); }
     partial void OnTypeIndexChanged(int value)
     {
-        Edited = true;
+        InvalidateMatchedProduct();
         OnPropertyChanged(nameof(TypeName));
         OnPropertyChanged(nameof(NeedsAttention));
     }
@@ -136,6 +165,7 @@ public sealed class PhotoPurchaseWindow : Window
     private readonly HashSet<string> recognizedKeys = [];
     private readonly List<ReviewRow> lastPhotoRows = [];
     private string lastStyle = "";
+    private int lastPreparedSegmentCount;
     private CancellationTokenSource? recognizing;
     private enum CropMode { None, Box, Quad }
     private CropMode cropMode;
@@ -152,6 +182,8 @@ public sealed class PhotoPurchaseWindow : Window
         Closed += (_, _) =>
         {
             recognizing?.Cancel();
+            recognizing?.Dispose();
+            recognizing = null;
             try { if (Directory.Exists(workDirectory)) Directory.Delete(workDirectory, true); } catch { }
         };
         rows.CollectionChanged += (_, e) =>
@@ -175,7 +207,7 @@ public sealed class PhotoPurchaseWindow : Window
 
     private void OnRowPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(ReviewRow.QuantityText) or nameof(ReviewRow.NeedsAttention))
+        if (e.PropertyName is nameof(ReviewRow.QuantityText) or nameof(ReviewRow.NeedsAttention) or nameof(ReviewRow.IsChecked))
             UpdateRowsSummary();
     }
 
@@ -186,9 +218,13 @@ public sealed class PhotoPurchaseWindow : Window
         foreach (var r in rows)
             if (IntegerInput.TryParse(r.QuantityText.Trim(), 0, out var q)) totalQty += q;
         var needCount = rows.Count(r => r.NeedsAttention);
-        rowsSummary.Text = needCount > 0
-            ? $"共 {rows.Count} 行，合计 {totalQty} 件（{needCount} 行带提醒或没选好，已用浅黄标出）"
-            : $"共 {rows.Count} 行，合计 {totalQty} 件，全部核对完整，可以点“确认入库”。";
+        var uncheckedCount = rows.Count(r => r.Original != null && !r.IsChecked);
+        if (needCount > 0)
+            rowsSummary.Text = $"共 {rows.Count} 行，合计 {totalQty} 件（{needCount} 行带提醒或没选好，已用浅黄标出）";
+        else if (uncheckedCount > 0)
+            rowsSummary.Text = $"共 {rows.Count} 行，合计 {totalQty} 件（还有 {uncheckedCount} 行识别结果待勾选「已核对」）";
+        else
+            rowsSummary.Text = $"共 {rows.Count} 行，合计 {totalQty} 件，全部核对完成，可以点“确认入库”。";
     }
 
     private Shared.RecognitionProviderKind PreferredProvider() =>
@@ -296,6 +332,9 @@ public sealed class PhotoPurchaseWindow : Window
         tools.Children.Add(deleteBtn);
         tools.Children.Add(Button("选已有货品", OnPickProduct));
         tools.Children.Add(Button("按这行新建货品", OnCreateProduct));
+        var checkAllBtn = Button("全部标为已核对", OnMarkCleanRowsChecked);
+        checkAllBtn.Style = (Style)Application.Current.FindResource("Primary");
+        tools.Children.Add(checkAllBtn);
         topStack.Children.Add(tools);
         topCard.Child = topStack;
         DockPanel.SetDock(topCard, Dock.Top); panel.Children.Add(topCard);
@@ -572,9 +611,9 @@ public sealed class PhotoPurchaseWindow : Window
         if (bitmap == null) { status.Text = "先选照片。"; return; }
         if (confirmUpload.IsChecked != true)
         {
-            if (MessageBox.Show(this,
-                    "请看一眼左边的截图范围：只留送货单表格，不要带上客户电话、收款码等无关信息。\n\n确认没问题，点「确定」就开始识别。",
-                    "先确认截图范围", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
+            if (!Dialogs.Confirm(this, "先确认截图范围",
+                    "请看一眼左边的截图范围：只留送货单表格，不要带上客户电话、收款码等无关信息。\n\n确认没问题，再点右边按钮开始识别。",
+                    "截图没问题，开始识别", "回去裁剪一下"))
             {
                 status.Text = "还没开始识别。如果需要裁剪，点“框选裁剪”。";
                 return;
@@ -599,9 +638,11 @@ public sealed class PhotoPurchaseWindow : Window
         var configuration = provider == Shared.RecognitionProviderKind.Qwen
             ? new Shared.RecognitionConfiguration(provider, settings.QwenKey, settings.QwenEndpoint, settings.Workspace)
             : new Shared.RecognitionConfiguration(provider, settings.DeepSeekKey, Shared.RecognitionConfiguration.DeepSeekEndpoint);
+        var plannedSegmentCount = Shared.RecognitionPolicy.PlanSegments(prepared.Bitmap.PixelWidth, prepared.Bitmap.PixelHeight).Count;
         var segments = provider == Shared.RecognitionProviderKind.DeepSeek
             ? ImagePrep.Segments(prepared.Bitmap, workDirectory) : [];
         Shared.RecognitionResult? first = null;
+        recognizing?.Dispose();
         recognizing = new CancellationTokenSource();
         SetBusy(true, provider == Shared.RecognitionProviderKind.Qwen ? "千问识别中，请等一下…" : "DeepSeek 识别中，请等一下…");
         try
@@ -625,13 +666,14 @@ public sealed class PhotoPurchaseWindow : Window
             if (replaceLast) foreach (var row in lastPhotoRows) rows.Remove(row);
             else photoPaths.Add(prepared.Path);
             lastPhotoRows.Clear();
+            lastPreparedSegmentCount = plannedSegmentCount;
             AddResultRows(outcome.Result, photoPaths.Count - 1);
             var reasons = Shared.RecognitionPolicy.UpgradeReasons(outcome.Result);
             upgradeButton.Visibility = provider == Shared.RecognitionProviderKind.Qwen && reasons.Count > 0
                 ? Visibility.Visible : Visibility.Collapsed;
-            upgradeButton.Content = $"换 DeepSeek 再认一次（{Shared.RecognitionPolicy.CostText(Shared.RecognitionProviderKind.DeepSeek, segments.Count)}）";
+            upgradeButton.Content = $"换 DeepSeek 再认一次（{Shared.RecognitionPolicy.CostText(Shared.RecognitionProviderKind.DeepSeek, plannedSegmentCount)}）";
             status.Text = (outcome.FromCache ? "这张图以前识别过，直接用了旧结果，没花钱。" : "识别好了。")
-                + $"共 {outcome.Result.Rows.Count} 行，请在右边对照照片核对。"
+                + $"共 {outcome.Result.Rows.Count} 行，请在右边对照照片核对并勾选「已核对」。"
                 + (reasons.Count > 0 && provider == Shared.RecognitionProviderKind.Qwen
                     ? $"有点没认准：{string.Join("；", reasons)}。可以手动改，或点“换 DeepSeek 再认一次”。"
                     : "")
@@ -640,13 +682,14 @@ public sealed class PhotoPurchaseWindow : Window
         catch (OperationCanceledException) { status.Text = "已停下。照片和填写都还在。注意：刚才那次可能已经在服务商那边算费了。"; }
         catch (Exception ex) when (ex is Shared.RecognitionException or BusinessException) { status.Text = ex.Message; }
         catch (Exception) { status.Text = "识别没成功，照片和填写都还在。可以再点一次，或用本机识别、手动填写。"; }
-        finally { SetBusy(false, status.Text); recognizing = null; }
+        finally { SetBusy(false, status.Text); recognizing?.Dispose(); recognizing = null; }
     }
     private void OnUpgrade(object sender, RoutedEventArgs e)
     {
-        var estimate = Shared.RecognitionPolicy.CostText(Shared.RecognitionProviderKind.DeepSeek);
-        if (MessageBox.Show(this, $"换 DeepSeek 再认一次，{estimate}。\n不会自动扣款之外的费用，认完仍要你核对。继续吗？",
-                "确认再识别", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK)
+        var estimate = Shared.RecognitionPolicy.CostText(Shared.RecognitionProviderKind.DeepSeek, lastPreparedSegmentCount);
+        if (Dialogs.Confirm(this, "确认换 DeepSeek 再认一次？",
+                $"换 DeepSeek 再认一次，{estimate}。\n\n不会自动扣款之外的费用，认完仍要你逐行核对。确定继续吗？",
+                "确认再认一次", "先不用，我自己改"))
             _ = RecognizeAsync(Shared.RecognitionProviderKind.DeepSeek, replaceLast: true);
     }
     private async Task RecognizeOfflineAsync()
@@ -696,12 +739,7 @@ public sealed class PhotoPurchaseWindow : Window
                     Shared.RecognitionPolicy.QuantityWarnings(shared, result.ActualQuantityColumn)).Distinct())
             };
             if (match.Selected is { } product)
-            {
-                review.ProductId = product.Id; review.ProductText = $"已匹配：{product.Display}";
-                review.Name = product.Name; review.Spec = product.Spec;
-                review.Color = product.Color ?? ""; review.Code = product.MaterialCode ?? "";
-                review.TypeIndex = (int)product.Type - 1;
-            }
+                review.ApplyProduct(product, $"已匹配：{product.Display}");
             else if (match.Candidates.Count > 0)
                 review.ProductText = $"有 {match.Candidates.Count} 个相近货品，点“选已有货品”挑一个";
             review.Edited = false;
@@ -746,18 +784,9 @@ public sealed class PhotoPurchaseWindow : Window
         if (window.ShowDialog() == true && list.SelectedIndex >= 0 && list.SelectedIndex < currentItems.Count)
         {
             var product = currentItems[list.SelectedIndex];
-            ApplyPickedProduct(row, product);
+            row.ApplyProduct(product, $"已选：{product.Display}");
             row.ManuallySelected = true;
-            row.ProductText = $"已选：{product.Display}";
         }
-    }
-
-    private static void ApplyPickedProduct(ReviewRow row, Product product)
-    {
-        row.ProductId = product.Id;
-        row.Name = product.Name; row.Spec = product.Spec;
-        row.Color = product.Color ?? ""; row.Code = product.MaterialCode ?? "";
-        row.TypeIndex = product.Type is >= ProductType.Vehicle and <= ProductType.Accessory ? (int)product.Type - 1 : 4;
     }
 
     private void OnCreateProduct(object sender, RoutedEventArgs e)
@@ -786,8 +815,7 @@ public sealed class PhotoPurchaseWindow : Window
         if (row.ProductId != null) return;
         if (FindExistingMatch(row) is { } existing)
         {
-            ApplyPickedProduct(row, existing);
-            row.ProductText = $"已有：{existing.Display}";
+            row.ApplyProduct(existing, $"已有：{existing.Display}");
             return;
         }
         var key = Guid.NewGuid().ToString("N");
@@ -807,24 +835,54 @@ public sealed class PhotoPurchaseWindow : Window
         row.ProductText = $"新建：{service.GetProduct(row.ProductId.Value).Display}";
     }
 
+    private void OnMarkCleanRowsChecked(object sender, RoutedEventArgs e)
+    {
+        if (rows.Count == 0) { status.Text = "还没有货品行，先识别或点“补一行”。"; return; }
+        var marked = 0;
+        var skipped = 0;
+        foreach (var row in rows)
+        {
+            if (row.IsChecked) continue;
+            if (row.NeedsAttention)
+            {
+                skipped++;
+                continue;
+            }
+            row.IsChecked = true;
+            marked++;
+        }
+        status.Text = skipped > 0
+            ? $"已勾选 {marked} 行无提醒的货品；还有 {skipped} 行带浅黄提醒，请对照照片逐行检查后再手动勾选「已核对」。"
+            : marked > 0
+                ? $"已将 {marked} 行标为已核对，确认无误后点右下角「确认入库」。"
+                : "能批量勾选的行都已经勾选好了。";
+    }
+
     private void OnCommit(object sender, RoutedEventArgs e)
     {
         try
         {
-            if (rows.Count == 0) { status.Text = "还没有货品行，先识别或点“补一行”。"; return; }
-            foreach (var row in rows)
+            grid.CommitEdit(DataGridEditingUnit.Cell, true);
+            grid.CommitEdit(DataGridEditingUnit.Row, true);
+            var items = rows.Select(r => new PhotoReviewItem(
+                r.ProductId, r.Type, r.Name, r.Spec, r.Color, r.QuantityText,
+                r.Original != null, r.IsChecked, r.Hint.Trim().Length > 0)).ToArray();
+            var validation = PhotoReviewRules.Validate(items);
+            if (!validation.Ok)
             {
-                if (!IntegerInput.TryParse(row.QuantityText.Trim(), 0, out _))
-                { status.Text = $"有一行数量“{row.QuantityText}”不对，请填整数（可以填 0）。"; grid.SelectedItem = row; return; }
-                if (row.ProductId == null && row.Type == ProductType.Unknown)
-                { status.Text = "有一行还没选类型（成车/电池/充电器/配件），请先选好。"; grid.SelectedItem = row; return; }
-                if (row.ProductId == null && row.Name.Trim().Length == 0 && !(row.Type == ProductType.Accessory && row.Spec.Trim().Length > 0))
-                { status.Text = "有一行还没填名称，请对照照片补上。"; grid.SelectedItem = row; return; }
+                status.Text = validation.Message;
+                if (validation.FocusRowIndex is { } idx && idx >= 0 && idx < rows.Count)
+                {
+                    grid.SelectedItem = rows[idx];
+                    grid.ScrollIntoView(rows[idx]);
+                }
+                return;
             }
             var summary = string.Join("\n", rows.GroupBy(r => r.ProductId?.ToString() ?? $"{r.Type}|{r.Name.Trim()}|{r.Spec.Trim()}|{r.Color.Trim()}|{r.Code.Trim()}")
                 .Select(g => $"· {(g.First().ProductId is { } id ? service.GetProduct(id).Display : $"{ReviewRow.TypeNames[g.First().TypeIndex]} {g.First().Name} {g.First().Spec} {g.First().Color}")} × {g.Sum(r => long.Parse(r.QuantityText.Trim(), CultureInfo.InvariantCulture))}"));
-            if (MessageBox.Show(this, $"确认入库吗？库存会增加：\n\n{summary}\n\n点错了之后可以作废这张单。",
-                    "最后确认", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+            if (!Dialogs.Confirm(this, "最后确认：把这些货记进库存？",
+                    $"确认入库吗？库存会增加：\n\n{summary}\n\n点错了之后可以作废这张单。",
+                    "确认入库", "再检查一下")) return;
             foreach (var row in rows) CreateForRow(row);
             var lines = rows.Select((row, index) => new LineInput(row.ProductId!.Value, long.Parse(row.QuantityText.Trim(), CultureInfo.InvariantCulture),
                 row.PhotoIndex + 1, row.Original?.OriginalOrder ?? "", row.Original?.Marker ?? "",

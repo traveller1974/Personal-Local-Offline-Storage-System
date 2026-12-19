@@ -74,7 +74,7 @@ public sealed partial class StockService
     {
         lock (gate)
         {
-            using var cn = Connect(); using var cmd = Command(cn, null, $"SELECT {ProductColumns} FROM Product p JOIN StockBalance b ON p.Id=b.ProductId WHERE ($active=1 OR p.Active=1) AND (instr(lower(p.Name),lower($search))>0 OR instr(lower(p.Spec),lower($search))>0 OR instr(lower(COALESCE(p.MaterialCode,'')),lower($search))>0) ORDER BY p.Name,p.Spec,p.Id",("$active",includeInactive?1:0),("$search",search));
+            using var cn = Connect(); using var cmd = Command(cn, null, $"SELECT {ProductColumns} FROM Product p JOIN StockBalance b ON p.Id=b.ProductId WHERE ($active=1 OR p.Active=1) AND (instr(lower(p.Name),lower($search))>0 OR instr(lower(p.Spec),lower($search))>0 OR instr(lower(COALESCE(p.Color,'')),lower($search))>0 OR instr(lower(COALESCE(p.MaterialCode,'')),lower($search))>0) ORDER BY p.Name,p.Spec,p.Id",("$active",includeInactive?1:0),("$search",search.Trim()));
             using var r = cmd.ExecuteReader(); var items = new List<Product>(); while (r.Read()) items.Add(ReadProduct(r));
             return items;
         }
@@ -208,7 +208,11 @@ public sealed partial class StockService
             ("$id",id),("$n",number),("$k",kind.ToString()),("$c",channel),("$d",Rules.DateText(businessDate)),("$at",now.ToString("O")),("$key",key),("$o",original),("$r",reason));
         var detail=reverse?.Select(l=>l with{WarehouseDelta=-l.WarehouseDelta,StoreDelta=-l.StoreDelta}).ToList()
             ?? inputs?.Select((l,index)=>{var p=impacts.Single(i=>i.Product.Id==l.ProductId).Product;return new DocumentLine(p.Id,p.Name,p.Spec,p.Unit,l.Quantity,kind==DocumentKind.Purchase?l.Quantity:-l.Quantity,0,index+1,l.PhotoOrder,l.OriginalOrder,p.Type,p.Color,p.MaterialCode,l.Marker,l.RawUnit,l.RawName,l.ReviewNote);}).ToList()
-            ?? impacts.Select((i,index)=>new DocumentLine(i.Product.Id,i.Product.Name,i.Product.Spec,i.Product.Unit,kind==DocumentKind.Opening?i.WarehouseDelta+i.StoreDelta:Math.Abs(i.WarehouseDelta),i.WarehouseDelta,i.StoreDelta,index+1,Type:i.Product.Type,Color:i.Product.Color,MaterialCode:i.Product.MaterialCode)).ToList();
+            ?? impacts.Select((i,index)=>new DocumentLine(i.Product.Id,i.Product.Name,i.Product.Spec,i.Product.Unit,
+                kind==DocumentKind.Opening ? i.WarehouseDelta+i.StoreDelta
+                : kind==DocumentKind.Adjust ? Math.Abs(i.WarehouseDelta)+Math.Abs(i.StoreDelta)
+                : Math.Abs(i.WarehouseDelta),
+                i.WarehouseDelta,i.StoreDelta,index+1,Type:i.Product.Type,Color:i.Product.Color,MaterialCode:i.Product.MaterialCode)).ToList();
         foreach(var l in detail)
             Run(cn,tx,"""
                 INSERT INTO DocumentLine(DocumentId,ProductId,Name,Spec,Unit,Quantity,WarehouseDelta,StoreDelta,LineOrder,PhotoOrder,OriginalOrder,Type,Color,MaterialCode,Marker,RawUnit,RawName,ReviewNote)

@@ -128,14 +128,24 @@ public sealed partial class StockService
 
     public void SetProductPhoto(long productId, string sourcePath)
     {
+        if (!File.Exists(sourcePath)) throw new BusinessException("找不到选中的照片文件，请重新选一张。");
         var ext = Path.GetExtension(sourcePath).ToLowerInvariant();
         if (ext is not (".jpg" or ".jpeg" or ".png")) throw new BusinessException("照片只支持JPG和PNG。");
         lock (gate)
         {
             using var cn = Connect(); _ = ProductById(cn, null, productId);
             var relative = $"photos/product-{productId}-{Guid.NewGuid():N}{ext}";
-            File.Copy(sourcePath, ManagedPath(relative));
-            Run(cn, null, "UPDATE Product SET PhotoPath=$p WHERE Id=$id", ("$p", relative), ("$id", productId));
+            var target = ManagedPath(relative);
+            File.Copy(sourcePath, target);
+            try
+            {
+                Run(cn, null, "UPDATE Product SET PhotoPath=$p WHERE Id=$id", ("$p", relative), ("$id", productId));
+            }
+            catch
+            {
+                try { File.Delete(target); } catch { }
+                throw;
+            }
         }
     }
 
