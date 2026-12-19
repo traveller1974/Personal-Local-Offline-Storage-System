@@ -585,59 +585,36 @@
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <Grid Grid.Column="0">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>
-                                <RowDefinition Height="Auto"/>
-                            </Grid.RowDefinitions>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="2*"/>
-                                <ColumnDefinition Width="3*"/>
-                            </Grid.ColumnDefinitions>
-                            <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource GroupBox}">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="进货" Style="{StaticResource GroupLabel}" VerticalAlignment="Center"/>
-                                    <UniformGrid Grid.Column="1" Rows="1">
-                                        <Button Content="拍照进货" Style="{StaticResource BarSuccess}" Click="OnPhotoPurchase"/>
-                                        <Button Content="自己填单进货" Style="{StaticResource BarButton}" Click="OnPurchase" Margin="0"/>
-                                    </UniformGrid>
+                            <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Top">
+                                <TextBlock Text="看哪段时间：" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,8,8"/>
+                                <RadioButton Content="今天" Style="{StaticResource DateButton}" GroupName="QueryPreset"
+                                             Command="{Binding SelectPresetCommand}" CommandParameter="Today"
+                                             IsChecked="{Binding SelectedPreset, Converter={StaticResource EnumEquals}, ConverterParameter=Today, Mode=OneWay}"/>
+                                <RadioButton Content="昨天" Style="{StaticResource DateButton}" GroupName="QueryPreset"
+                                             Command="{Binding SelectPresetCommand}" CommandParameter="Yesterday"
+                                             IsChecked="{Binding SelectedPreset, Converter={StaticResource EnumEquals}, ConverterParameter=Yesterday, Mode=OneWay}"/>
+                                <RadioButton Content="近7天" Style="{StaticResource DateButton}" GroupName="QueryPreset"
+                                             Command="{Binding SelectPresetCommand}" CommandParameter="Last7Days"
+                                             IsChecked="{Binding SelectedPreset, Converter={StaticResource EnumEquals}, ConverterParameter=Last7Days, Mode=OneWay}"/>
+                                <RadioButton Content="近30天" Style="{StaticResource DateButton}" GroupName="QueryPreset"
+                                             Command="{Binding SelectPresetCommand}" CommandParameter="Last30Days"
+                                             IsChecked="{Binding SelectedPreset, Converter={StaticResource EnumEquals}, ConverterParameter=Last30Days, Mode=OneWay}"/>
+                                <Grid Width="168" Margin="0,0,8,8" VerticalAlignment="Top">
+                                    <ComboBox ItemsSource="{Binding OlderPresets}" SelectedItem="{Binding SelectedOlderPreset}"/>
+                                    <TextBlock Text="更早的…" IsHitTestVisible="False" Foreground="{StaticResource Muted}"
+                                               VerticalAlignment="Center" Margin="14,0,40,0" FontSize="17">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasOlderPreset}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
                                 </Grid>
-                            </Border>
-                            <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource GroupBox}" Margin="0,0,0,8">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="记账" Style="{StaticResource GroupLabel}" VerticalAlignment="Center"/>
-                                    <UniformGrid Grid.Column="1" Rows="1">
-                                        <Button Content="出货" Style="{StaticResource BarButton}" Click="OnSale"/>
-                                        <Button Content="仓库↔店面调拨" Style="{StaticResource BarButton}" Click="OnTransfer"/>
-                                        <Button Content="盘点校准" Style="{StaticResource BarButton}" Click="OnAdjust" Margin="0"/>
-                                    </UniformGrid>
-                                </Grid>
-                            </Border>
-                            <Border Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource GroupBox}" Margin="0,0,0,8">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="货品" Style="{StaticResource GroupLabel}" VerticalAlignment="Center"/>
-                                    <UniformGrid Grid.Column="1" Rows="1">
-                                        <Button Content="新建货品" Style="{StaticResource BarButton}" Click="OnNewProduct"/>
-                                        <Button Content="配件建档" Style="{StaticResource BarButton}" Click="OnNewAccessory"/>
-                                        <Button Content="添加/换照片" Style="{StaticResource BarButton}" Click="OnPickPhoto"/>
-                                        <Button Content="改备注/详情" Style="{StaticResource BarButton}" Click="OnDetail"/>
-                                        <Button Content="缺件标记" Style="{StaticResource BarButton}" Click="OnMissing" Margin="0"/>
-                                    </UniformGrid>
-                                </Grid>
-                            </Border>
-                        </Grid>
+                            </WrapPanel>
                             <!-- 含调拨和盘点：整块都能点，点击区放大，不容易点偏 -->
                             <Border Grid.Column="1" VerticalAlignment="Top" Margin="8,0,0,8" Padding="12,8" MinHeight="48"
                                     Background="{StaticResource SubtleSurface}" BorderBrush="{StaticResource Line}"
