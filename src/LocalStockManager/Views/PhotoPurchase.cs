@@ -756,23 +756,116 @@ public sealed class PhotoPurchaseWindow : Window
         status.Text = message;
     }
 
+    private sealed class ProductPickItem(Product product, StockService service)
+    {
+        public string Title => product.Display;
+        public string StockLine =>
+            $"仓库 {product.Warehouse} · 店面 {product.Store} · 一共 {product.Total}{product.Unit}" +
+            (product.Location.Length > 0 ? $" · 放在哪：{product.Location}" : "");
+        // 延迟按需解码缩略图（仅当虚拟化 ListBox 渲染到该行时触发），命中 LRU 缓存、不锁文件。
+        private ProductPhotoDisplay? photo;
+        public ProductPhotoDisplay Photo => photo ??= ProductPhotoLoader.Load(service, product.PhotoPath, ProductPhotoLoader.ListThumbnailWidth);
+    }
+
+    private static DataTemplate BuildProductPickTemplate()
+    {
+        var template = new DataTemplate(typeof(ProductPickItem));
+        var grid = new FrameworkElementFactory(typeof(Grid));
+        grid.SetValue(FrameworkElement.MarginProperty, new Thickness(4, 6, 4, 6));
+
+        var colPhoto = new FrameworkElementFactory(typeof(ColumnDefinition));
+        colPhoto.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
+        var colText = new FrameworkElementFactory(typeof(ColumnDefinition));
+        colText.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
+        grid.AppendChild(colPhoto);
+        grid.AppendChild(colText);
+
+        var photoBorder = new FrameworkElementFactory(typeof(Border));
+        photoBorder.SetValue(Grid.ColumnProperty, 0);
+        photoBorder.SetValue(FrameworkElement.WidthProperty, 96.0);
+        photoBorder.SetValue(FrameworkElement.HeightProperty, 68.0);
+        photoBorder.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 12, 0));
+        photoBorder.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+        photoBorder.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+        photoBorder.SetValue(Border.PaddingProperty, new Thickness(2));
+        photoBorder.SetResourceReference(Border.BackgroundProperty, "SubtleSurface");
+        photoBorder.SetResourceReference(Border.BorderBrushProperty, "Line");
+
+        var photoHost = new FrameworkElementFactory(typeof(Grid));
+        var img = new FrameworkElementFactory(typeof(Image));
+        img.SetBinding(Image.SourceProperty, new Binding("Photo.Image"));
+        img.SetValue(Image.StretchProperty, Stretch.Uniform);
+        img.SetBinding(UIElement.VisibilityProperty, new Binding("Photo.HasImage") { Converter = new BooleanToVisibilityConverter() });
+
+        var label = new FrameworkElementFactory(typeof(TextBlock));
+        label.SetBinding(TextBlock.TextProperty, new Binding("Photo.ShortLabel"));
+        label.SetValue(TextBlock.FontSizeProperty, 12.0);
+        label.SetValue(TextBlock.TextAlignmentProperty, TextAlignment.Center);
+        label.SetValue(TextBlock.TextWrappingProperty, TextWrapping.Wrap);
+        label.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        label.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        label.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        var labelStyle = new Style(typeof(TextBlock));
+        labelStyle.Triggers.Add(new DataTrigger { Binding = new Binding("Photo.HasImage"), Value = true, Setters = { new Setter(UIElement.VisibilityProperty, Visibility.Collapsed) } });
+        labelStyle.Triggers.Add(new DataTrigger { Binding = new Binding("Photo.IsMissing"), Value = true, Setters = { new Setter(TextBlock.ForegroundProperty, Application.Current.FindResource("WarningInk")), new Setter(TextBlock.FontWeightProperty, FontWeights.Bold) } });
+        labelStyle.Triggers.Add(new DataTrigger { Binding = new Binding("Photo.IsCorrupted"), Value = true, Setters = { new Setter(TextBlock.ForegroundProperty, Application.Current.FindResource("DangerInk")), new Setter(TextBlock.FontWeightProperty, FontWeights.Bold) } });
+        label.SetValue(FrameworkElement.StyleProperty, labelStyle);
+
+        photoHost.AppendChild(img);
+        photoHost.AppendChild(label);
+        photoBorder.AppendChild(photoHost);
+        grid.AppendChild(photoBorder);
+
+        var textStack = new FrameworkElementFactory(typeof(StackPanel));
+        textStack.SetValue(Grid.ColumnProperty, 1);
+        textStack.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+
+        var title = new FrameworkElementFactory(typeof(TextBlock));
+        title.SetBinding(TextBlock.TextProperty, new Binding("Title"));
+        title.SetValue(TextBlock.FontSizeProperty, 17.0);
+        title.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
+        title.SetValue(TextBlock.TextWrappingProperty, TextWrapping.Wrap);
+
+        var stock = new FrameworkElementFactory(typeof(TextBlock));
+        stock.SetBinding(TextBlock.TextProperty, new Binding("StockLine"));
+        stock.SetValue(TextBlock.FontSizeProperty, 15.0);
+        stock.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 4, 0, 0));
+        stock.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+
+        textStack.AppendChild(title);
+        textStack.AppendChild(stock);
+        grid.AppendChild(textStack);
+
+        template.VisualTree = grid;
+        return template;
+    }
+
     private void OnPickProduct(object sender, RoutedEventArgs e)
     {
         if (grid.SelectedItem is not ReviewRow row) { status.Text = "先点选右边表格里的一行。"; return; }
         var search = new TextBox { Text = row.Name.Length > 0 ? row.Name : row.Spec, Margin = new(0, 0, 0, 8) };
-        var list = new ListBox { Height = 320, FontSize = 17 };
+        var list = new ListBox
+        {
+            Height = 380,
+            FontSize = 17,
+            ItemTemplate = BuildProductPickTemplate(),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch
+        };
+        VirtualizingPanel.SetIsVirtualizing(list, true);
+        VirtualizingPanel.SetVirtualizationMode(list, VirtualizationMode.Recycling);
+        ScrollViewer.SetCanContentScroll(list, true);
         IReadOnlyList<Product> currentItems = [];
         void Refresh()
         {
             currentItems = service.QuickProducts(search.Text, 200);
-            list.ItemsSource = currentItems.Select(p => $"{p.Display}  [仓库 {p.Warehouse} / 店面 {p.Store}]").ToList();
+            list.ItemsSource = currentItems.Select(p => new ProductPickItem(p, service)).ToList();
             if (currentItems.Count > 0) list.SelectedIndex = 0;
         }
         search.TextChanged += (_, _) => Refresh(); Refresh();
         var panel = new StackPanel { Margin = new(16) };
-        panel.Children.Add(new TextBlock { Text = "搜型号、颜色或编码，双击或点“就选这个”：", FontWeight = FontWeights.SemiBold, Margin = new(0, 0, 0, 8) });
+        panel.Children.Add(new TextBlock { Text = "搜型号、颜色、编码、俗称或位置，对照照片双击或点“就选这个”：", FontWeight = FontWeights.SemiBold, Margin = new(0, 0, 0, 8) });
         panel.Children.Add(search); panel.Children.Add(list);
-        var window = new Window { Title = "选已有货品", Width = 660, Height = 540, Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = panel };
+        var window = new Window { Title = "选已有货品", Width = 760, Height = 580, Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = panel };
         var ok = new Button { Content = "就选这个", Style = (Style)Application.Current.FindResource("Primary"), IsDefault = true, Margin = new(0, 10, 8, 0) };
         var cancel = new Button { Content = "取消", IsCancel = true, Margin = new(0, 10, 0, 0) };
         ok.Click += (_, _) => window.DialogResult = list.SelectedIndex >= 0;

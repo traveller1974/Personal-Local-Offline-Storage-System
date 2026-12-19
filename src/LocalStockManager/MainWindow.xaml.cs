@@ -5,10 +5,28 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using LocalStockManager.Core;
+using LocalStockManager.Platform;
 using LocalStockManager.ViewModels;
 using LocalStockManager.Views;
 
 namespace LocalStockManager;
+
+/// <summary>表格行货品缩略图转换器：按需解码 200px 缩略图并命中内存 LRU 缓存，不锁文件、不串图。</summary>
+public sealed class ProductPhotoConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (values.Length >= 2 && values[1] is StockService service)
+        {
+            var relativePath = values[0] as string;
+            return ProductPhotoLoader.Load(service, relativePath, ProductPhotoLoader.ListThumbnailWidth);
+        }
+        return ProductPhotoDisplay.Empty;
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
 
 public sealed class StockAlertConverter : IValueConverter
 {
@@ -28,6 +46,16 @@ public sealed class MissingTextConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
         value is long n && n > 0 ? $"缺 {n}" : "0";
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+/// <summary>空文本显示淡灰「—」，避免未填位置时表格空洞或乱版。</summary>
+public sealed class EmptyDashConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        value is string s && !string.IsNullOrWhiteSpace(s) ? s : "—";
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
         throw new NotSupportedException();
@@ -118,6 +146,55 @@ public partial class MainWindow : Window
     private void OnAdjust(object sender, RoutedEventArgs e) { if (SelectedOrWarn() is { } p) Run(() => Dialogs.Adjust(this, viewModel.Service, p)); }
     private void OnMissing(object sender, RoutedEventArgs e) { if (SelectedOrWarn() is { } p) Run(() => Dialogs.MissingMark(this, viewModel.Service, p)); }
     private void OnDetail(object sender, RoutedEventArgs e) { if (SelectedOrWarn() is { } p) Run(() => Dialogs.ProductDetail(this, viewModel.Service, p)); }
+    private void OnPickPhoto(object sender, RoutedEventArgs e)
+    {
+        if (SelectedOrWarn() is not { } p) return;
+        if (Dialogs.PickAndSaveProductPhoto(this, viewModel.Service, p))
+        {
+            viewModel.Refresh();
+            viewModel.Status = $"「{p.Display}」的照片已经更新好。";
+        }
+    }
+
+    private void OnViewPhoto(object sender, RoutedEventArgs e)
+    {
+        if (SelectedOrWarn() is not { } p) return;
+        OpenPhotoOrPick(p);
+    }
+
+    private void OnSelectedPhotoClick(object sender, MouseButtonEventArgs e)
+    {
+        if (viewModel.Selected is not { } p) return;
+        e.Handled = true;
+        OpenPhotoOrPick(p);
+    }
+
+    private void OnGridPhotoClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: Product p }) return;
+        viewModel.Selected = p;
+        e.Handled = true;
+        OpenPhotoOrPick(p);
+    }
+
+    private void OpenPhotoOrPick(Product product)
+    {
+        var check = ProductPhotoInfo.Inspect(viewModel.Service, product.PhotoPath);
+        if (check.IsReady)
+        {
+            if (Dialogs.ShowPhotoViewer(this, viewModel.Service, product))
+            {
+                viewModel.Refresh();
+                viewModel.Status = $"「{product.Display}」的照片已经更新好。";
+            }
+        }
+        else if (Dialogs.PickAndSaveProductPhoto(this, viewModel.Service, product))
+        {
+            viewModel.Refresh();
+            viewModel.Status = $"「{product.Display}」的照片已经配好。";
+        }
+    }
+
     private void OnProductDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (viewModel.Selected is { } p) Run(() => Dialogs.ProductDetail(this, viewModel.Service, p));
@@ -160,6 +237,7 @@ public partial class MainWindow : Window
         window.ShowDialog();
         if (window.Changed)
         {
+            ProductPhotoLoader.ClearCache();
             viewModel.Refresh();
             viewModel.Query();
         }

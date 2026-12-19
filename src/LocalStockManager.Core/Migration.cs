@@ -86,6 +86,26 @@ public sealed partial class StockService
         finally { Run(cn, null, "PRAGMA foreign_keys=ON"); }
     }
 
+    // v4：给货品增加「放在哪」位置备注字段（默认空串，不影响库存计算与旧数据）。
+    private void MigrateV4(SqliteConnection cn, bool protect)
+    {
+        if (protect) ProtectionBackup(cn, "before-v4");
+        Run(cn, null, "PRAGMA foreign_keys=OFF");
+        try
+        {
+            using var tx = cn.BeginTransaction();
+            Run(cn, tx, """
+                ALTER TABLE Product ADD COLUMN Location TEXT NOT NULL DEFAULT '';
+                PRAGMA user_version=4;
+                """);
+            FaultInjector?.Invoke("BeforeMigrationCommit");
+            using(var check=Command(cn,tx,"PRAGMA foreign_key_check")) using(var r=check.ExecuteReader())
+                if(r.Read()) throw new BusinessException("迁移关联检查失败，已回滚。");
+            tx.Commit();
+        }
+        finally { Run(cn, null, "PRAGMA foreign_keys=ON"); }
+    }
+
     private void ProtectionBackup(SqliteConnection source, string label)
     {
         var folder=Path.Combine(Path.GetDirectoryName(DataDirectory)!,"ProtectionBackups"); Directory.CreateDirectory(folder);

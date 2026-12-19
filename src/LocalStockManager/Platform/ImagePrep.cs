@@ -11,25 +11,36 @@ namespace LocalStockManager.Platform;
 /// 不用 OpenCvSharp：自动找表格降级为手工框选/四角，父母对着照片拖就行。</summary>
 public static class ImagePrep
 {
-    public static BitmapSource Load(string path)
+    public static BitmapSource Load(string path, int? decodePixelWidth = null)
     {
         var full = Path.GetFullPath(path);
+        // 一次性读入内存并立即关掉文件句柄，避免图片文件被软件长期占用导致换图、清理或备份失败。
+        var bytes = ProductPhotoInfo.ReadAllBytesNonLocking(full);
+        if (bytes.Length == 0) throw new InvalidDataException("图片文件为空。");
+        var angle = ReadExifRotation(bytes);
+
+        using var ms = new MemoryStream(bytes, writable: false);
         var image = new BitmapImage();
-        image.BeginInit(); image.UriSource = new Uri(full);
-        image.CacheOption = BitmapCacheOption.OnLoad; image.EndInit(); image.Freeze();
+        image.BeginInit();
+        image.StreamSource = ms;
+        image.CacheOption = BitmapCacheOption.OnLoad;
+        image.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
+        if (decodePixelWidth is > 0) image.DecodePixelWidth = decodePixelWidth.Value;
+        image.EndInit();
+        image.Freeze();
+
         // 手机拍的照片常带 EXIF 旋转标记，按标记转正免得父母每次手动转。
-        var angle = ReadExifRotation(full);
         if (angle == 0) return image;
         var rotated = new TransformedBitmap(image, new RotateTransform(angle));
         rotated.Freeze();
         return rotated;
     }
 
-    private static int ReadExifRotation(string fullPath)
+    private static int ReadExifRotation(byte[] bytes)
     {
         try
         {
-            using var stream = File.OpenRead(fullPath);
+            using var stream = new MemoryStream(bytes, writable: false);
             var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
             if (decoder.Frames.Count > 0 && decoder.Frames[0].Metadata is BitmapMetadata meta &&
                 meta.ContainsQuery("/app1/ifd/{ushort=274}") &&

@@ -18,7 +18,7 @@ public sealed class Stage2Tests : IDisposable
     {
         var id = service.CreateProduct(ProductType.Vehicle, "小车", "A1", "红", "C1", 2, 1, Key());
         using (var cn = new SqliteConnection($"Data Source={service.DatabasePath};Pooling=False"))
-        { cn.Open(); using var cmd = cn.CreateCommand(); cmd.CommandText = "PRAGMA user_version"; Assert.Equal(3L, (long)cmd.ExecuteScalar()!); }
+        { cn.Open(); using var cmd = cn.CreateCommand(); cmd.CommandText = "PRAGMA user_version"; Assert.Equal(4L, (long)cmd.ExecuteScalar()!); }
         var backup = Path.Combine(root, "b.stockbackup"); service.Backup(backup);
         service.SellOne(id, Key()); Assert.Equal(1, P(id).Warehouse);
         service.Restore(backup); Assert.Equal(2, P(id).Warehouse);

@@ -6,6 +6,8 @@
         WindowStartupLocation="CenterScreen">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+        <local:ProductPhotoConverter x:Key="ProductPhoto"/>
+        <local:EmptyDashConverter x:Key="EmptyDash"/>
         <local:StockAlertConverter x:Key="StockAlert"/>
         <local:MissingTextConverter x:Key="MissingText"/>
         <!-- 库存数字：负数深红、快没货深橙，不只靠底色 -->
@@ -61,27 +63,43 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <!-- 功能按钮栏：组内不拆、整组换行，按钮统一等高 -->
+        <!-- 放在哪列：没填位置时显示淡灰「—」，不乱版 -->
+        <Style x:Key="CellLocation" TargetType="TextBlock" BasedOn="{StaticResource CellText}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Location}" Value="{x:Null}">
+                    <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Location}" Value="">
+                    <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <!-- 功能按钮栏：高度约为货品行高(114)的一半(56)，按内容自然宽度排布，宽屏单行不拉扯 -->
         <Style x:Key="BarButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Height" Value="48"/>
-            <Setter Property="MinHeight" Value="48"/>
-            <Setter Property="MinWidth" Value="88"/>
-            <Setter Property="Padding" Value="16,0"/>
+            <Setter Property="Height" Value="56"/>
+            <Setter Property="MinHeight" Value="56"/>
+            <Setter Property="MinWidth" Value="72"/>
+            <Setter Property="FontSize" Value="17"/>
+            <Setter Property="Padding" Value="14,0"/>
             <Setter Property="Margin" Value="0,0,8,0"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style x:Key="BarSuccess" TargetType="Button" BasedOn="{StaticResource SuccessButton}">
-            <Setter Property="Height" Value="48"/>
-            <Setter Property="MinHeight" Value="48"/>
+            <Setter Property="Height" Value="56"/>
+            <Setter Property="MinHeight" Value="56"/>
+            <Setter Property="MinWidth" Value="96"/>
+            <Setter Property="FontSize" Value="17"/>
             <Setter Property="Padding" Value="16,0"/>
             <Setter Property="Margin" Value="0,0,8,0"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style x:Key="BarDanger" TargetType="Button" BasedOn="{StaticResource SoftDanger}">
-            <Setter Property="Height" Value="48"/>
-            <Setter Property="MinHeight" Value="48"/>
-            <Setter Property="Padding" Value="16,0"/>
-            <Setter Property="Margin" Value="0,0,14,0"/>
+            <Setter Property="Height" Value="56"/>
+            <Setter Property="MinHeight" Value="56"/>
+            <Setter Property="MinWidth" Value="92"/>
+            <Setter Property="FontSize" Value="17"/>
+            <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style x:Key="GroupBox" TargetType="Border">
@@ -90,15 +108,15 @@
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="CornerRadius" Value="10"/>
             <Setter Property="Padding" Value="10,6"/>
-            <Setter Property="Margin" Value="0,0,16,8"/>
-            <Setter Property="VerticalAlignment" Value="Top"/>
+            <Setter Property="Margin" Value="0,0,10,4"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
         <Style x:Key="GroupLabel" TargetType="TextBlock">
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="Foreground" Value="{StaticResource Muted}"/>
-            <Setter Property="FontSize" Value="15"/>
+            <Setter Property="FontSize" Value="16"/>
             <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="Margin" Value="2,0,10,0"/>
+            <Setter Property="Margin" Value="2,0,8,0"/>
         </Style>
         <local:EnumEqualsConverter x:Key="EnumEquals"/>
         <!-- 查单据日期大按钮：和弹窗选项按钮同款，排在一行里不留底边距 -->
@@ -195,8 +213,8 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <!-- 卡片 1：搜索与最常用的 3 个动作 -->
-                <Border Grid.Row="0" Style="{StaticResource Card}" Margin="0,0,0,10">
+                <!-- 卡片 1：搜索与最常用的 2 个动作 -->
+                <Border Grid.Row="0" Style="{StaticResource Card}" Padding="12,10" Margin="0,0,0,8">
                     <StackPanel>
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -205,11 +223,11 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="搜货品：" VerticalAlignment="Center" FontWeight="Bold" Margin="0,0,8,0"/>
-                        <Grid Grid.Column="1" Margin="0,0,10,0">
-                            <TextBox x:Name="SearchBox" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Padding="12,8,76,8"/>
-                            <TextBlock Text="输入型号、颜色或编码，比如 红色、48V" IsHitTestVisible="False"
-                                       Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="14,0,80,0" FontSize="16">
+                        <TextBlock Grid.Column="0" Text="搜货品：" VerticalAlignment="Center" FontWeight="Bold" FontSize="18" Margin="0,0,10,0"/>
+                        <Grid Grid.Column="1" Margin="0,0,12,0">
+                            <TextBox x:Name="SearchBox" Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" Height="56" MinHeight="56" Padding="14,0,82,0" VerticalContentAlignment="Center" FontSize="17"/>
+                            <TextBlock Text="搜型号、颜色、俗称或位置，比如 红色、圆大灯、后院" IsHitTestVisible="False"
+                                       Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="16,0,86,0" FontSize="17">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="Visibility" Value="Collapsed"/>
@@ -224,19 +242,20 @@
                             <Button Content="清空" Command="{Binding ClearSearchCommand}"
                                     Visibility="{Binding HasSearch, Converter={StaticResource BoolToVis}}"
                                     HorizontalAlignment="Right" VerticalAlignment="Center"
-                                    MinHeight="44" MinWidth="72" Padding="12,6" Margin="0,0,6,0" FontSize="15"/>
+                                    Height="42" MinHeight="42" MinWidth="68" Padding="12,0" Margin="0,0,6,0" FontSize="16"/>
                         </Grid>
-                        <Border Grid.Column="2" VerticalAlignment="Center" Margin="0,0,24,0" Padding="12,8"
+                        <Border Grid.Column="2" VerticalAlignment="Center" Margin="0,0,14,0" Padding="14,0" Height="56"
                                 Background="{StaticResource SubtleSurface}" BorderBrush="{StaticResource Line}"
                                 BorderThickness="1" CornerRadius="8">
-                            <CheckBox Content="只看快没货(≤5)" IsChecked="{Binding OnlyLowStock}" FontWeight="SemiBold"
+                            <CheckBox Content="只看快没货(≤5)" IsChecked="{Binding OnlyLowStock}" FontWeight="SemiBold" FontSize="17"
                                       VerticalAlignment="Center" Cursor="Hand"/>
                         </Border>
-                        <StackPanel Grid.Column="3" Orientation="Horizontal">
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
                             <Button Content="卖出减 1" Style="{StaticResource Primary}" Command="{Binding SellOneCommand}"
-                                    Padding="22,10" Margin="0,0,12,0"
+                                    Height="56" MinHeight="56" MinWidth="118" FontSize="17" Padding="20,0" Margin="0,0,10,0"
                                     ToolTip="{Binding Selected.Name, StringFormat='点击卖出 1 个：{0}'}"/>
                             <Button Content="撤销上一笔" Command="{Binding UndoLastCommand}"
+                                    Height="56" MinHeight="56" MinWidth="118" FontSize="17" Padding="16,0"
                                     IsEnabled="{Binding CanUndoLast}" Margin="0"/>
                         </StackPanel>
                     </Grid>
@@ -245,20 +264,19 @@
                     </StackPanel>
                 </Border>
 
-                <!-- 卡片 2：日常记账与货品管理。WrapPanel 只装整组，组内 StackPanel 不拆行；
-                     右侧顶对齐，左侧整组换行时作废/设置不被拉高 -->
-                <Border Grid.Row="1" Style="{StaticResource Card}" Padding="12,10,12,2" Margin="0,0,0,10" Background="{StaticResource SubtleSurface}">
+                <!-- 卡片 2：日常记账与货品管理。按内容自然宽度紧凑排布，宽屏单行不拉扯，窄屏整组换行 -->
+                <Border Grid.Row="1" Style="{StaticResource Card}" Padding="10,8,10,4" Margin="0,0,0,8" Background="{StaticResource SubtleSurface}">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Top">
+                        <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                             <Border Style="{StaticResource GroupBox}">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="进货" Style="{StaticResource GroupLabel}"/>
-                                    <Button Content="拍照进货" Style="{StaticResource BarSuccess}" Click="OnPhotoPurchase" MinWidth="140"/>
-                                    <Button Content="自己填单进货" Style="{StaticResource BarButton}" Click="OnPurchase" MinWidth="160" Margin="0"/>
+                                    <Button Content="拍照进货" Style="{StaticResource BarSuccess}" Click="OnPhotoPurchase"/>
+                                    <Button Content="自己填单进货" Style="{StaticResource BarButton}" Click="OnPurchase" Margin="0"/>
                                 </StackPanel>
                             </Border>
                             <Border Style="{StaticResource GroupBox}">
@@ -269,18 +287,18 @@
                                     <Button Content="盘点校准" Style="{StaticResource BarButton}" Click="OnAdjust" Margin="0"/>
                                 </StackPanel>
                             </Border>
-                            <Border Style="{StaticResource GroupBox}" Margin="0,0,0,8">
+                            <Border Style="{StaticResource GroupBox}" Margin="0,0,0,4">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock Text="货品" Style="{StaticResource GroupLabel}"/>
                                     <Button Content="新建货品" Style="{StaticResource BarButton}" Click="OnNewProduct"/>
                                     <Button Content="配件建档" Style="{StaticResource BarButton}" Click="OnNewAccessory"/>
+                                    <Button Content="添加/换照片" Style="{StaticResource BarButton}" Click="OnPickPhoto"/>
                                     <Button Content="改备注/详情" Style="{StaticResource BarButton}" Click="OnDetail"/>
                                     <Button Content="缺件标记" Style="{StaticResource BarButton}" Click="OnMissing" Margin="0"/>
                                 </StackPanel>
                             </Border>
                         </WrapPanel>
-                        <!-- 作废与常用组拉开 24 并加竖线，不藏进菜单，找得到又不容易误点 -->
-                        <Border Grid.Column="1" Margin="24,0,0,8" Padding="16,6,0,6" VerticalAlignment="Top"
+                        <Border Grid.Column="1" Margin="12,0,0,4" Padding="12,4,0,4" VerticalAlignment="Center"
                                 BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button Content="作废单据" Style="{StaticResource BarDanger}" Click="OnVoid"/>
@@ -301,6 +319,11 @@
                 <!-- 主表格区域 -->
                 <Grid Grid.Row="3">
                     <DataGrid x:Name="ProductGrid" ItemsSource="{Binding Products}" SelectedItem="{Binding Selected}"
+                              MinRowHeight="114"
+                              EnableRowVirtualization="True"
+                              VirtualizingPanel.IsVirtualizing="True"
+                              VirtualizingPanel.VirtualizationMode="Recycling"
+                              ScrollViewer.CanContentScroll="True"
                               AlternationCount="2" AlternatingRowBackground="{x:Null}"
                               MouseDoubleClick="OnProductDoubleClick">
                         <DataGrid.RowStyle>
@@ -327,15 +350,77 @@
                             </Style>
                         </DataGrid.RowStyle>
                         <DataGrid.Columns>
-                            <DataGridTextColumn Header="类型" Binding="{Binding TypeText}" Width="72" ElementStyle="{StaticResource CellText}"/>
-                            <DataGridTextColumn Header="名称 / 型号" Binding="{Binding Name}" Width="2.2*" ElementStyle="{StaticResource CellText}"/>
-                            <DataGridTextColumn Header="规格" Binding="{Binding Spec}" Width="3.2*" ElementStyle="{StaticResource CellText}"/>
-                            <DataGridTextColumn Header="颜色" Binding="{Binding Color, TargetNullValue=—, FallbackValue=—}" Width="1.3*" ElementStyle="{StaticResource CellColor}"/>
-                            <DataGridTextColumn Header="编码" Binding="{Binding MaterialCode}" Width="1.2*" ElementStyle="{StaticResource CellText}"/>
+                            <DataGridTemplateColumn Header="照片" Width="156" CanUserResize="False">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Border Width="140" Height="100" Margin="4,6" CornerRadius="8" BorderThickness="1"
+                                                Padding="3" Cursor="Hand" SnapsToDevicePixels="True"
+                                                ToolTip="点一下查看大图；没照片时直接选照片"
+                                                MouseLeftButtonUp="OnGridPhotoClick">
+                                            <Border.Tag>
+                                                <MultiBinding Converter="{StaticResource ProductPhoto}">
+                                                    <Binding Path="PhotoPath"/>
+                                                    <Binding Path="DataContext.Service" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                                </MultiBinding>
+                                            </Border.Tag>
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="{StaticResource SubtleSurface}"/>
+                                                    <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Tag.IsMissing, RelativeSource={RelativeSource Self}}" Value="True">
+                                                            <Setter Property="Background" Value="{StaticResource WarningSurface}"/>
+                                                            <Setter Property="BorderBrush" Value="{StaticResource WarningInk}"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Tag.IsCorrupted, RelativeSource={RelativeSource Self}}" Value="True">
+                                                            <Setter Property="Background" Value="{StaticResource DangerSurface}"/>
+                                                            <Setter Property="BorderBrush" Value="{StaticResource DangerInk}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <Grid>
+                                                <Image Source="{Binding Tag.Image, RelativeSource={RelativeSource AncestorType=Border}}"
+                                                       Stretch="Uniform"
+                                                       RenderOptions.BitmapScalingMode="HighQuality"
+                                                       Visibility="{Binding Tag.HasImage, RelativeSource={RelativeSource AncestorType=Border}, Converter={StaticResource BoolToVis}}"/>
+                                                <TextBlock Text="{Binding Tag.ShortLabel, RelativeSource={RelativeSource AncestorType=Border}}"
+                                                           FontSize="14" TextAlignment="Center" TextWrapping="Wrap"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Tag.HasImage, RelativeSource={RelativeSource AncestorType=Border}}" Value="True">
+                                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding Tag.IsMissing, RelativeSource={RelativeSource AncestorType=Border}}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{StaticResource WarningInk}"/>
+                                                                    <Setter Property="FontWeight" Value="Bold"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding Tag.IsCorrupted, RelativeSource={RelativeSource AncestorType=Border}}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{StaticResource DangerInk}"/>
+                                                                    <Setter Property="FontWeight" Value="Bold"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="类型" Binding="{Binding TypeText}" Width="64" ElementStyle="{StaticResource CellText}"/>
+                            <DataGridTextColumn Header="名称 / 型号" Binding="{Binding Name}" Width="2.1*" ElementStyle="{StaticResource CellText}"/>
+                            <DataGridTextColumn Header="规格" Binding="{Binding Spec}" Width="2.6*" ElementStyle="{StaticResource CellText}"/>
+                            <DataGridTextColumn Header="颜色" Binding="{Binding Color, TargetNullValue=—, FallbackValue=—}" Width="1.1*" ElementStyle="{StaticResource CellColor}"/>
+                            <DataGridTextColumn Header="编码" Binding="{Binding MaterialCode}" Width="1.0*" ElementStyle="{StaticResource CellText}"/>
                             <DataGridTextColumn Header="仓库" Binding="{Binding Warehouse}" Width="64" ElementStyle="{StaticResource CellNumberAlert}"/>
                             <DataGridTextColumn Header="店面" Binding="{Binding Store}" Width="64" ElementStyle="{StaticResource CellNumberAlert}"/>
                             <DataGridTextColumn Header="一共" Binding="{Binding Total}" Width="64" ElementStyle="{StaticResource CellNumberAlert}"/>
-                            <DataGridTemplateColumn Header="提醒" Width="96">
+                            <DataGridTemplateColumn Header="提醒" Width="86">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Style="{StaticResource StockAlertLabel}"/>
@@ -353,7 +438,8 @@
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
-                            <DataGridTextColumn Header="备注" Binding="{Binding Note}" Width="1.4*" ElementStyle="{StaticResource CellText}"/>
+                            <DataGridTextColumn Header="放在哪" Binding="{Binding Location, Converter={StaticResource EmptyDash}}" Width="1.1*" ElementStyle="{StaticResource CellLocation}"/>
+                            <DataGridTextColumn Header="备注" Binding="{Binding Note}" Width="1.2*" ElementStyle="{StaticResource CellText}"/>
                         </DataGrid.Columns>
                     </DataGrid>
 
@@ -404,12 +490,82 @@
                     </Border>
                 </Grid>
 
-                <!-- 底部选中货品详情与状态栏 -->
+                <!-- 底部选中货品大图预览、照片快捷入口与状态栏 -->
                 <Border Grid.Row="4" Style="{StaticResource Card}" Padding="14,10" Margin="0,10,0,0" Background="{StaticResource SubtleSurface}">
-                    <StackPanel>
-                        <TextBlock Text="{Binding SelectedSummary}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                        <TextBlock Text="{Binding Status}" FontSize="17" Foreground="{StaticResource Accent}" TextWrapping="Wrap" Margin="0,4,0,0"/>
-                    </StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Width="144" Height="96" Margin="0,0,14,0" CornerRadius="8"
+                                BorderThickness="1" Padding="4" Cursor="Hand" SnapsToDevicePixels="True"
+                                ToolTip="点照片查看大图；还没配照片时点这里直接选图"
+                                MouseLeftButtonUp="OnSelectedPhotoClick">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Background" Value="{StaticResource Surface}"/>
+                                    <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding SelectedPhoto.IsMissing}" Value="True">
+                                            <Setter Property="Background" Value="{StaticResource WarningSurface}"/>
+                                            <Setter Property="BorderBrush" Value="{StaticResource WarningInk}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding SelectedPhoto.IsCorrupted}" Value="True">
+                                            <Setter Property="Background" Value="{StaticResource DangerSurface}"/>
+                                            <Setter Property="BorderBrush" Value="{StaticResource DangerInk}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <Grid>
+                                <Image Source="{Binding SelectedPhoto.Image}"
+                                       Stretch="Uniform"
+                                       RenderOptions.BitmapScalingMode="HighQuality"
+                                       Visibility="{Binding SelectedPhoto.HasImage, Converter={StaticResource BoolToVis}}"/>
+                                <TextBlock Text="{Binding SelectedPhoto.ShortLabel}"
+                                           FontSize="14" TextAlignment="Center" TextWrapping="Wrap"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding SelectedPhoto.HasImage}" Value="True">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding SelectedPhoto.IsMissing}" Value="True">
+                                                    <Setter Property="Foreground" Value="{StaticResource WarningInk}"/>
+                                                    <Setter Property="FontWeight" Value="Bold"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding SelectedPhoto.IsCorrupted}" Value="True">
+                                                    <Setter Property="Foreground" Value="{StaticResource DangerInk}"/>
+                                                    <Setter Property="FontWeight" Value="Bold"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+                        </Border>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding SelectedSummary}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding SelectedRecentActivityText}" FontSize="16" FontWeight="SemiBold"
+                                       Foreground="{StaticResource Ink}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                       Visibility="{Binding HasSelectedRecentActivity, Converter={StaticResource BoolToVis}}"/>
+                            <TextBlock Text="{Binding SelectedPhotoHint}" FontSize="15" FontWeight="SemiBold"
+                                       Foreground="{StaticResource WarningInk}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                       Visibility="{Binding HasSelectedPhotoHint, Converter={StaticResource BoolToVis}}"/>
+                            <TextBlock Text="{Binding Status}" FontSize="17" Foreground="{StaticResource Accent}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                            <Button Content="{Binding SelectedPhotoButtonText}" Style="{StaticResource BarButton}"
+                                    Click="OnPickPhoto" IsEnabled="{Binding HasSelectedProduct}" MinWidth="122"/>
+                            <Button Content="查看大图" Style="{StaticResource BarButton}" Click="OnViewPhoto"
+                                    Margin="0" MinWidth="104"
+                                    Visibility="{Binding CanViewSelectedPhoto, Converter={StaticResource BoolToVis}}"/>
+                        </StackPanel>
+                    </Grid>
                 </Border>
             </Grid>
         </TabItem>
@@ -429,36 +585,59 @@
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <WrapPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Top">
-                                <TextBlock Text="看哪段时间：" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,8,8"/>
-                                <RadioButton Content="今天" Style="{StaticResource DateButton}" GroupName="QueryPreset"
-                                             Command="{Binding SelectPresetCommand}" CommandParameter="Today"
-                                             IsChecked="{Binding SelectedPreset, Converter={StaticResource EnumEquals}, ConverterParameter=Today, Mode=OneWay}"/>
-                                <RadioButton Content="昨天" Style="{StaticResource DateButton}" GroupName="QueryPreset"
-                                             Command="{Binding SelectPresetCommand}" CommandParameter="Yesterday"
-                                             IsChecked="{Binding SelectedPreset, Converter={StaticResource EnumEquals}, ConverterParameter=Yesterday, Mode=OneWay}"/>
-                                <RadioButton Content="近7天" Style="{StaticResource DateButton}" GroupName="QueryPreset"
-                                             Command="{Binding SelectPresetCommand}" CommandParameter="Last7Days"
-                                             IsChecked="{Binding SelectedPreset, Converter={StaticResource EnumEquals}, ConverterParameter=Last7Days, Mode=OneWay}"/>
-                                <RadioButton Content="近30天" Style="{StaticResource DateButton}" GroupName="QueryPreset"
-                                             Command="{Binding SelectPresetCommand}" CommandParameter="Last30Days"
-                                             IsChecked="{Binding SelectedPreset, Converter={StaticResource EnumEquals}, ConverterParameter=Last30Days, Mode=OneWay}"/>
-                                <Grid Width="168" Margin="0,0,8,8" VerticalAlignment="Top">
-                                    <ComboBox ItemsSource="{Binding OlderPresets}" SelectedItem="{Binding SelectedOlderPreset}"/>
-                                    <TextBlock Text="更早的…" IsHitTestVisible="False" Foreground="{StaticResource Muted}"
-                                               VerticalAlignment="Center" Margin="14,0,40,0" FontSize="17">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding HasOlderPreset}" Value="True">
-                                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
+                            <Grid Grid.Column="0">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="2*"/>
+                                <ColumnDefinition Width="3*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource GroupBox}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="进货" Style="{StaticResource GroupLabel}" VerticalAlignment="Center"/>
+                                    <UniformGrid Grid.Column="1" Rows="1">
+                                        <Button Content="拍照进货" Style="{StaticResource BarSuccess}" Click="OnPhotoPurchase"/>
+                                        <Button Content="自己填单进货" Style="{StaticResource BarButton}" Click="OnPurchase" Margin="0"/>
+                                    </UniformGrid>
                                 </Grid>
-                            </WrapPanel>
+                            </Border>
+                            <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource GroupBox}" Margin="0,0,0,8">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="记账" Style="{StaticResource GroupLabel}" VerticalAlignment="Center"/>
+                                    <UniformGrid Grid.Column="1" Rows="1">
+                                        <Button Content="出货" Style="{StaticResource BarButton}" Click="OnSale"/>
+                                        <Button Content="仓库↔店面调拨" Style="{StaticResource BarButton}" Click="OnTransfer"/>
+                                        <Button Content="盘点校准" Style="{StaticResource BarButton}" Click="OnAdjust" Margin="0"/>
+                                    </UniformGrid>
+                                </Grid>
+                            </Border>
+                            <Border Grid.Row="1" Grid.ColumnSpan="2" Style="{StaticResource GroupBox}" Margin="0,0,0,8">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="货品" Style="{StaticResource GroupLabel}" VerticalAlignment="Center"/>
+                                    <UniformGrid Grid.Column="1" Rows="1">
+                                        <Button Content="新建货品" Style="{StaticResource BarButton}" Click="OnNewProduct"/>
+                                        <Button Content="配件建档" Style="{StaticResource BarButton}" Click="OnNewAccessory"/>
+                                        <Button Content="添加/换照片" Style="{StaticResource BarButton}" Click="OnPickPhoto"/>
+                                        <Button Content="改备注/详情" Style="{StaticResource BarButton}" Click="OnDetail"/>
+                                        <Button Content="缺件标记" Style="{StaticResource BarButton}" Click="OnMissing" Margin="0"/>
+                                    </UniformGrid>
+                                </Grid>
+                            </Border>
+                        </Grid>
                             <!-- 含调拨和盘点：整块都能点，点击区放大，不容易点偏 -->
                             <Border Grid.Column="1" VerticalAlignment="Top" Margin="8,0,0,8" Padding="12,8" MinHeight="48"
                                     Background="{StaticResource SubtleSurface}" BorderBrush="{StaticResource Line}"

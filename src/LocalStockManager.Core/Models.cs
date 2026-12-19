@@ -19,7 +19,8 @@ public enum ProductType { Unknown, Vehicle, Battery, Charger, Accessory }
 
 public sealed record Product(long Id, string Name, string Spec, string Unit, bool Active, long Warehouse, long Store,
     ProductType Type = ProductType.Unknown, string? Color = null, string? MaterialCode = null, bool Complete = false,
-    string Note = "", string? PhotoPath = null, long MissingCount = 0, string MissingNote = "", string FitModels = "")
+    string Note = "", string? PhotoPath = null, long MissingCount = 0, string MissingNote = "", string FitModels = "",
+    string Location = "")
 {
     public long Total => Warehouse + Store;
     // 缺件只作参考标记：不扣可卖数、不拦截出货。负库存仅配件/未录全货品警告放行（取舍见规格冻结第7节）。
@@ -28,6 +29,38 @@ public sealed record Product(long Id, string Name, string Spec, string Unit, boo
     public string TypeText => Rules.TypeName(Type);
     public string ColorText => Color ?? "未记录";
     public string Display => $"{TypeText} {Name}  {Spec} {ColorText} {MaterialCode}（{Unit}）";
+}
+
+public sealed record ProductLastMovement(DateOnly Date, long Quantity, string Unit);
+
+public sealed record ProductRecentActivity(ProductLastMovement? LastPurchase, ProductLastMovement? LastSale)
+{
+    public string FormatHumanText(DateOnly today, string fallbackUnit = "件")
+    {
+        var purchase = FormatPart(LastPurchase, today, fallbackUnit, "上次进货", "进了", "还没记过进货");
+        var sale = FormatPart(LastSale, today, fallbackUnit, "最近卖出", "卖了", "还没记过卖出");
+        return $"{purchase}；{sale}。";
+    }
+
+    private static string FormatPart(ProductLastMovement? move, DateOnly today, string fallbackUnit, string prefix, string verb, string emptyText)
+    {
+        if (move == null) return emptyText;
+        var unit = string.IsNullOrWhiteSpace(move.Unit) ? fallbackUnit : move.Unit;
+        var (dateText, isRelative) = FormatDate(move.Date, today);
+        return isRelative
+            ? $"{prefix}是{dateText}，{verb} {move.Quantity} {unit}"
+            : $"{prefix} {dateText}，{verb} {move.Quantity} {unit}";
+    }
+
+    private static (string Text, bool IsRelative) FormatDate(DateOnly date, DateOnly today)
+    {
+        if (date == today) return ("今天", true);
+        if (date == today.AddDays(-1)) return ("昨天", true);
+        if (date == today.AddDays(-2)) return ("前天", true);
+        return date.Year == today.Year
+            ? ($"{date.Month} 月 {date.Day} 日", false)
+            : ($"{date.Year} 年 {date.Month} 月 {date.Day} 日", false);
+    }
 }
 public sealed record LineInput(long ProductId, long Quantity, int PhotoOrder = 0, string OriginalOrder = "", string Marker = "", string RawUnit = "", string RawName = "", string ReviewNote = "");
 public sealed record StockImpact(Product Product, long WarehouseDelta, long StoreDelta)

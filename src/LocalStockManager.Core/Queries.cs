@@ -26,6 +26,8 @@ public sealed partial class StockService
     }
     private static string SearchWhere(string alias,string search,List<(string Key,object? Value)> args)
     {args.Add(("$search",search.Trim()));return $"(instr(lower({alias}.Name),lower($search))>0 OR instr(lower({alias}.Spec),lower($search))>0 OR instr(lower(COALESCE({alias}.Color,'')),lower($search))>0 OR instr(lower(COALESCE({alias}.MaterialCode,'')),lower($search))>0)";}
+    private static string ProductSearchWhere(string alias,string search,List<(string Key,object? Value)> args)
+    {args.Add(("$search",search.Trim()));return $"(instr(lower({alias}.Name),lower($search))>0 OR instr(lower({alias}.Spec),lower($search))>0 OR instr(lower(COALESCE({alias}.Color,'')),lower($search))>0 OR instr(lower(COALESCE({alias}.MaterialCode,'')),lower($search))>0 OR instr(lower(COALESCE({alias}.Note,'')),lower($search))>0 OR instr(lower(COALESCE({alias}.FitModels,'')),lower($search))>0 OR instr(lower(COALESCE({alias}.Location,'')),lower($search))>0)";}
     private static (string Doc,string Line,List<(string Key,object? Value)> Args) QueryWhere(QueryFilter f)
     {
         if(f.Start>f.End)throw new BusinessException("开始日期不能晚于结束日期。");
@@ -43,7 +45,7 @@ public sealed partial class StockService
         if(page<0||size is <1 or >1000)throw new BusinessException("分页范围无效。");
         lock(gate)
         {
-            using var cn=Connect();var args=new List<(string Key,object? Value)>();var where=IdentityWhere("p",filter,args)+" AND "+SearchWhere("p",search,args)+(includeInactive?"":" AND p.Active=1");
+            using var cn=Connect();var args=new List<(string Key,object? Value)>();var where=IdentityWhere("p",filter,args)+" AND "+ProductSearchWhere("p",search,args)+(includeInactive?"":" AND p.Active=1");
             var count=Convert.ToInt64(Scalar(cn,null,$"SELECT COUNT(*) FROM Product p WHERE {where}",args.ToArray()));
             args.Add(("$limit",size));args.Add(("$offset",(long)page*size));
             using var cmd=Command(cn,null,$"SELECT {ProductColumns} FROM Product p JOIN StockBalance b ON b.ProductId=p.Id WHERE {where} ORDER BY p.Name,p.Spec,p.Id LIMIT $limit OFFSET $offset",args.ToArray());
@@ -86,7 +88,7 @@ public sealed partial class StockService
     }
     public IEnumerable<Product> Inventory(ProductFilter? filter=null,string search="",CancellationToken token=default)
     {
-        using var cn=Connect();var args=new List<(string Key,object? Value)>();var where=IdentityWhere("p",filter,args)+" AND "+SearchWhere("p",search,args);
+        using var cn=Connect();var args=new List<(string Key,object? Value)>();var where=IdentityWhere("p",filter,args)+" AND "+ProductSearchWhere("p",search,args);
         using var cmd=Command(cn,null,$"SELECT {ProductColumns} FROM Product p JOIN StockBalance b ON b.ProductId=p.Id WHERE {where} ORDER BY p.Name,p.Spec,p.Id",args.ToArray());
         using var r=cmd.ExecuteReader();while(r.Read()){token.ThrowIfCancellationRequested();yield return ReadProduct(r);}
     }
@@ -96,7 +98,7 @@ public sealed partial class StockService
         var name=fields.Name?$"{alias}.Name":"''";var spec=fields.Spec?$"{alias}.Spec":"''";var color=fields.Color?$"COALESCE({alias}.Color,'未记录')":"''";
         var group=$"{name},{spec},{color},{alias}.Type,{alias}.Unit";string sql;
         if(ledger==null)
-        {var where=IdentityWhere("p",products,args)+" AND "+SearchWhere("p",search,args);sql=$"SELECT {group},SUM(b.Warehouse),SUM(b.Store),0,'','' FROM Product p JOIN StockBalance b ON b.ProductId=p.Id WHERE {where} GROUP BY {group}";}
+        {var where=IdentityWhere("p",products,args)+" AND "+ProductSearchWhere("p",search,args);sql=$"SELECT {group},SUM(b.Warehouse),SUM(b.Store),0,'','' FROM Product p JOIN StockBalance b ON b.ProductId=p.Id WHERE {where} GROUP BY {group}";}
         else
         {var w=QueryWhere(ledger);args=w.Args;sql=$"SELECT {group},0,0,SUM(l.Quantity),d.Kind,d.Channel FROM Document d JOIN DocumentLine l ON l.DocumentId=d.Id WHERE {w.Doc} AND {w.Line} AND d.Status='Valid' AND d.Kind IN ('Purchase','Sale') GROUP BY {group},d.Kind,d.Channel";}
         using var cmd=Command(cn,null,sql,args.ToArray());using var registration=token.Register(cmd.Cancel);using var r=cmd.ExecuteReader();var result=new List<SummaryRow>();

@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System.Windows.Threading;
 using LocalStockManager.Core;
+using LocalStockManager.Platform;
 
 namespace LocalStockManager.ViewModels;
 
@@ -42,7 +43,11 @@ public sealed partial class MainViewModel(StockService service) : ObservableObje
     [ObservableProperty] private string _lastDocumentId = "";
     [ObservableProperty] private bool _isEmptyLibrary;
     [ObservableProperty] private string _selectedSummary = "点选上面任意一行货品，就能卖出、调拨或盘点。";
+    [ObservableProperty] private string _selectedRecentActivityText = "";
     [ObservableProperty] private string _currentSelectedText = "当前选中：还没选货。先在下面表格里点一行，再点「卖出减 1」。";
+    [ObservableProperty] private ProductPhotoDisplay _selectedPhoto = ProductPhotoDisplay.Empty;
+    [ObservableProperty] private string _selectedPhotoButtonText = "添加照片";
+    [ObservableProperty] private string _selectedPhotoHint = "";
     [ObservableProperty] private string _undoBannerText = "";
     [ObservableProperty] private bool _isUndoBannerVisible;
     private DispatcherTimer? undoBannerTimer;
@@ -76,6 +81,10 @@ public sealed partial class MainViewModel(StockService service) : ObservableObje
     public bool HasSearch => !string.IsNullOrWhiteSpace(Search);
     public bool HasQuerySearch => !string.IsNullOrWhiteSpace(QuerySearch);
     public bool CanUndoLast => LastDocumentId.Length > 0;
+    public bool HasSelectedProduct => Selected != null;
+    public bool CanViewSelectedPhoto => Selected != null && SelectedPhoto.HasImage;
+    public bool HasSelectedPhotoHint => SelectedPhotoHint.Length > 0;
+    public bool HasSelectedRecentActivity => SelectedRecentActivityText.Length > 0;
 
     partial void OnSearchChanged(string value)
     {
@@ -123,12 +132,18 @@ public sealed partial class MainViewModel(StockService service) : ObservableObje
         if (Selected is not { } p)
         {
             SelectedSummary = "点选上面任意一行货品，就能卖出、调拨或盘点。";
+            SelectedRecentActivityText = "";
             CurrentSelectedText = "当前选中：还没选货。先在下面表格里点一行，再点「卖出减 1」。";
+            SelectedPhoto = ProductPhotoDisplay.Empty;
+            SelectedPhotoButtonText = "添加照片";
+            SelectedPhotoHint = "";
+            NotifySelectedPhotoState();
             return;
         }
         var nameParts = new[] { p.Name, p.Spec, p.Color ?? "" }.Where(s => !string.IsNullOrWhiteSpace(s));
         CurrentSelectedText = $"当前选中：{string.Join(" ", nameParts)}（仓库 {p.Warehouse} · 店面 {p.Store} · 一共 {p.Total}{p.Unit}）";
         var extras = new List<string>();
+        if (p.Location.Length > 0) extras.Add($"放在哪：{p.Location}");
         if (p.MissingCount > 0)
             extras.Add(p.MissingNote.Length > 0 ? $"缺件 {p.MissingCount}（{p.MissingNote}）" : $"缺件 {p.MissingCount}");
         if (p.FitModels.Length > 0) extras.Add($"适配：{p.FitModels}");
@@ -136,6 +151,34 @@ public sealed partial class MainViewModel(StockService service) : ObservableObje
         SelectedSummary = extras.Count > 0
             ? "选中详情：" + string.Join(" · ", extras)
             : "选中详情：没有补充说明。";
+
+        try
+        {
+            var activity = Service.GetProductRecentActivity(p.Id);
+            SelectedRecentActivityText = "上次动静：" + activity.FormatHumanText(DateOnly.FromDateTime(DateTime.Now), p.Unit);
+        }
+        catch (BusinessException)
+        {
+            SelectedRecentActivityText = "";
+        }
+
+        SelectedPhoto = ProductPhotoLoader.Load(Service, p.PhotoPath, ProductPhotoLoader.PreviewWidth);
+        SelectedPhotoButtonText = SelectedPhoto.Status switch
+        {
+            ProductPhotoStatus.Ready => "换一张照片",
+            ProductPhotoStatus.None => "添加照片",
+            _ => "重选照片"
+        };
+        SelectedPhotoHint = SelectedPhoto.IsProblem ? SelectedPhoto.DetailMessage : "";
+        NotifySelectedPhotoState();
+    }
+
+    private void NotifySelectedPhotoState()
+    {
+        OnPropertyChanged(nameof(HasSelectedProduct));
+        OnPropertyChanged(nameof(CanViewSelectedPhoto));
+        OnPropertyChanged(nameof(HasSelectedPhotoHint));
+        OnPropertyChanged(nameof(HasSelectedRecentActivity));
     }
 
     [RelayCommand]

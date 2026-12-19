@@ -7,7 +7,7 @@ public sealed record QuickSaleResult(string DocumentId, Product Product, string?
 /// <summary>初衷功能：3秒卖出、随手盘点、缺件参考标记、配件宽松建档。全部大白话报错。</summary>
 public sealed partial class StockService
 {
-    /// <summary>首页速查：常用置顶（卖出次数多、最近用过在前），搜型号/名称/颜色/编码。</summary>
+    /// <summary>首页速查：常用置顶（卖出次数多、最近用过在前），搜型号/名称/颜色/编码/备注俗称/适配车型/放在哪。</summary>
     public IReadOnlyList<Product> QuickProducts(string search = "", int limit = 100)
     {
         if (limit is < 1 or > 1000) throw new BusinessException("显示数量不对。");
@@ -17,7 +17,9 @@ public sealed partial class StockService
             using var cmd = Command(cn, null, $"""
                 SELECT {ProductColumns} FROM Product p JOIN StockBalance b ON b.ProductId=p.Id
                 WHERE p.Active=1 AND (instr(lower(p.Name),lower($s))>0 OR instr(lower(p.Spec),lower($s))>0
-                  OR instr(lower(COALESCE(p.Color,'')),lower($s))>0 OR instr(lower(COALESCE(p.MaterialCode,'')),lower($s))>0)
+                  OR instr(lower(COALESCE(p.Color,'')),lower($s))>0 OR instr(lower(COALESCE(p.MaterialCode,'')),lower($s))>0
+                  OR instr(lower(COALESCE(p.Note,'')),lower($s))>0 OR instr(lower(COALESCE(p.FitModels,'')),lower($s))>0
+                  OR instr(lower(COALESCE(p.Location,'')),lower($s))>0)
                 ORDER BY (SELECT COALESCE(SUM(l.Quantity),0) FROM DocumentLine l JOIN Document d ON d.Id=l.DocumentId
                           WHERE l.ProductId=p.Id AND d.Kind='Sale' AND d.Status='Valid') DESC,
                          p.LastUsed DESC, p.Name, p.Spec, p.Id LIMIT $limit
@@ -108,13 +110,49 @@ public sealed partial class StockService
         }
     }
 
-    public void UpdateProductExtras(long productId, string note, string fitModels)
+    public void UpdateProductExtras(long productId, string note, string fitModels, string? location = null)
     {
+        var cleanLocation = location?.Trim();
+        if (cleanLocation != null && cleanLocation.Length > 120)
+            throw new BusinessException("「放在哪」最多写 120 字，写简短好记的位置就行。");
         lock (gate)
         {
             using var cn = Connect(); _ = ProductById(cn, null, productId);
-            Run(cn, null, "UPDATE Product SET Note=$n,FitModels=$f WHERE Id=$id", ("$n", note.Trim()), ("$f", fitModels.Trim()), ("$id", productId));
+            if (cleanLocation != null)
+                Run(cn, null, "UPDATE Product SET Note=$n,FitModels=$f,Location=$loc WHERE Id=$id",
+                    ("$n", note.Trim()), ("$f", fitModels.Trim()), ("$loc", cleanLocation), ("$id", productId));
+            else
+                Run(cn, null, "UPDATE Product SET Note=$n,FitModels=$f WHERE Id=$id",
+                    ("$n", note.Trim()), ("$f", fitModels.Trim()), ("$id", productId));
         }
+    }
+
+    /// <summary>单件货品的「上次动静」：只查当前选中的这一件，只算有效进货单和卖出单，同单多行合并数量。</summary>
+    public ProductRecentActivity GetProductRecentActivity(long productId)
+    {
+        lock (gate)
+        {
+            using var cn = Connect();
+            return new(
+                QueryLastMovement(cn, productId, DocumentKind.Purchase),
+                QueryLastMovement(cn, productId, DocumentKind.Sale));
+        }
+    }
+
+    private static ProductLastMovement? QueryLastMovement(SqliteConnection cn, long productId, DocumentKind kind)
+    {
+        using var cmd = Command(cn, null, """
+            SELECT d.BusinessDate, COALESCE(SUM(l.Quantity), 0), MAX(l.Unit)
+            FROM Document d
+            JOIN DocumentLine l ON l.DocumentId = d.Id
+            WHERE l.ProductId = $pid AND d.Kind = $kind AND d.Status = 'Valid'
+            GROUP BY d.Id, d.BusinessDate, d.OccurredAt
+            ORDER BY julianday(d.OccurredAt) DESC, d.Id DESC
+            LIMIT 1
+            """, ("$pid", productId), ("$kind", kind.ToString()));
+        using var r = cmd.ExecuteReader();
+        if (!r.Read()) return null;
+        return new(DateOnly.Parse(r.GetString(0)), r.GetInt64(1), r.IsDBNull(2) ? "" : r.GetString(2));
     }
 
     /// <summary>适配车型用一次记一次。</summary>

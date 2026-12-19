@@ -35,10 +35,11 @@ public sealed partial class StockService
     private void Initialize()
     {
         using var cn = Connect(); var version = Convert.ToInt32(Scalar(cn, null, "PRAGMA user_version"));
-        if (version > 3) throw new BusinessException("数据库版本高于本软件版本，请使用较新版本打开。原数据未被更改。");
-        if (version == 3) return;
-        if (version == 2) { MigrateV3(cn,true); return; }
-        if (version == 1) { MigrateV2(cn,true); MigrateV3(cn,false); return; }
+        if (version > 4) throw new BusinessException("数据库版本高于本软件版本，请使用较新版本打开。原数据未被更改。");
+        if (version == 4) return;
+        if (version == 3) { MigrateV4(cn,true); return; }
+        if (version == 2) { MigrateV3(cn,true); MigrateV4(cn,false); return; }
+        if (version == 1) { MigrateV2(cn,true); MigrateV3(cn,false); MigrateV4(cn,false); return; }
         var tables = Convert.ToInt64(Scalar(cn, null, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"));
         if (tables > 0) throw new BusinessException("无法识别数据库结构，原数据未被更改。");
         Run(cn, null, "PRAGMA journal_mode=WAL;");
@@ -61,10 +62,10 @@ public sealed partial class StockService
             INSERT INTO Metadata VALUES('Cutoff','0001-01-01');
             PRAGMA user_version=1;
             """);
-        tx.Commit(); MigrateV2(cn,false); MigrateV3(cn,false);
+        tx.Commit(); MigrateV2(cn,false); MigrateV3(cn,false); MigrateV4(cn,false);
     }
-    private const string ProductColumns="p.Id,p.Name,p.Spec,p.Unit,p.Active,b.Warehouse,b.Store,p.Type,p.Color,p.MaterialCode,p.Complete,p.Note,p.PhotoPath,p.MissingCount,p.MissingNote,p.FitModels";
-    private static Product ReadProduct(SqliteDataReader r) => new(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetInt64(4) != 0, r.GetInt64(5), r.GetInt64(6),Enum.Parse<ProductType>(r.GetString(7)),r.IsDBNull(8)?null:r.GetString(8),r.IsDBNull(9)?null:r.GetString(9),r.GetInt64(10)!=0,r.GetString(11),r.IsDBNull(12)?null:r.GetString(12),r.GetInt64(13),r.GetString(14),r.GetString(15));
+    private const string ProductColumns="p.Id,p.Name,p.Spec,p.Unit,p.Active,b.Warehouse,b.Store,p.Type,p.Color,p.MaterialCode,p.Complete,p.Note,p.PhotoPath,p.MissingCount,p.MissingNote,p.FitModels,p.Location";
+    private static Product ReadProduct(SqliteDataReader r) => new(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetInt64(4) != 0, r.GetInt64(5), r.GetInt64(6),Enum.Parse<ProductType>(r.GetString(7)),r.IsDBNull(8)?null:r.GetString(8),r.IsDBNull(9)?null:r.GetString(9),r.GetInt64(10)!=0,r.GetString(11),r.IsDBNull(12)?null:r.GetString(12),r.GetInt64(13),r.GetString(14),r.GetString(15),r.GetString(16));
     private static Product ProductById(SqliteConnection cn, SqliteTransaction? tx, long id)
     {
         using var cmd = Command(cn, tx, $"SELECT {ProductColumns} FROM Product p JOIN StockBalance b ON p.Id=b.ProductId WHERE p.Id=$id", ("$id", id));
@@ -74,7 +75,7 @@ public sealed partial class StockService
     {
         lock (gate)
         {
-            using var cn = Connect(); using var cmd = Command(cn, null, $"SELECT {ProductColumns} FROM Product p JOIN StockBalance b ON p.Id=b.ProductId WHERE ($active=1 OR p.Active=1) AND (instr(lower(p.Name),lower($search))>0 OR instr(lower(p.Spec),lower($search))>0 OR instr(lower(COALESCE(p.Color,'')),lower($search))>0 OR instr(lower(COALESCE(p.MaterialCode,'')),lower($search))>0) ORDER BY p.Name,p.Spec,p.Id",("$active",includeInactive?1:0),("$search",search.Trim()));
+            using var cn = Connect(); using var cmd = Command(cn, null, $"SELECT {ProductColumns} FROM Product p JOIN StockBalance b ON p.Id=b.ProductId WHERE ($active=1 OR p.Active=1) AND (instr(lower(p.Name),lower($search))>0 OR instr(lower(p.Spec),lower($search))>0 OR instr(lower(COALESCE(p.Color,'')),lower($search))>0 OR instr(lower(COALESCE(p.MaterialCode,'')),lower($search))>0 OR instr(lower(COALESCE(p.Note,'')),lower($search))>0 OR instr(lower(COALESCE(p.FitModels,'')),lower($search))>0 OR instr(lower(COALESCE(p.Location,'')),lower($search))>0) ORDER BY p.Name,p.Spec,p.Id",("$active",includeInactive?1:0),("$search",search.Trim()));
             using var r = cmd.ExecuteReader(); var items = new List<Product>(); while (r.Read()) items.Add(ReadProduct(r));
             return items;
         }
