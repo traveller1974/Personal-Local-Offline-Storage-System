@@ -2,7 +2,7 @@ using Microsoft.Data.Sqlite;
 
 namespace LocalStockManager.Core;
 
-public sealed record LedgerRow(string Number,string OccurredAt,DocumentKind Kind,string Channel,RecordStatus Status,string VoidAt,string Reason,DocumentLine Line);
+public sealed record LedgerRow(string Number,string OccurredAt,DocumentKind Kind,string Channel,RecordStatus Status,string VoidAt,string Reason,DocumentLine Line,string Township="",string PartnerName="");
 public sealed partial class StockService
 {
     private const string LineColumns="l.ProductId,l.Name,l.Spec,l.Unit,l.Quantity,l.WarehouseDelta,l.StoreDelta,l.LineOrder,l.PhotoOrder,l.OriginalOrder,l.Type,l.Color,l.MaterialCode,l.Marker,l.RawUnit,l.RawName,l.ReviewNote";
@@ -22,10 +22,16 @@ public sealed partial class StockService
         if(f.Code.Length>0){args.Add(("$code",f.Code));conditions.Add($"instr(lower(COALESCE({alias}.MaterialCode,'')),lower($code))>0");}
         return conditions.Count==0?"1=1":string.Join(" AND ",conditions);
     }
-    private static string SearchWhere(string alias,string search,List<(string Key,object? Value)> args)
-    {args.Add(("$search",search.Trim()));return $"(instr(lower({alias}.Name),lower($search))>0 OR instr(lower({alias}.Spec),lower($search))>0 OR instr(lower(COALESCE({alias}.Color,'')),lower($search))>0 OR instr(lower(COALESCE({alias}.MaterialCode,'')),lower($search))>0)";}
+    private static string SearchWhere(string alias,string search,List<(string Key,object? Value)> args,string? docAlias=null)
+    {
+        var trimmed=search.Trim();
+        args.Add(("$search",trimmed));
+        var lineCond=$"(instr(lower({alias}.Name),lower($search))>0 OR instr(lower({alias}.Spec),lower($search))>0 OR instr(lower(COALESCE({alias}.Color,'')),lower($search))>0 OR instr(lower(COALESCE({alias}.MaterialCode,'')),lower($search))>0 OR EXISTS(SELECT 1 FROM Product p WHERE p.Id={alias}.ProductId AND instr(lower(COALESCE(p.Alias,'')),lower($search))>0))";
+        if(docAlias==null||trimmed.Length==0)return lineCond;
+        return $"({lineCond} OR instr(lower(COALESCE({docAlias}.TownshipSnapshot,'')),lower($search))>0 OR instr(lower(COALESCE({docAlias}.PartnerNameSnapshot,'')),lower($search))>0 OR instr(lower(COALESCE({docAlias}.Reason,'')),lower($search))>0)";
+    }
     private static string ProductSearchCondition(string alias,string paramName)=>
-        $"(instr(lower({alias}.Name),lower({paramName}))>0 OR instr(lower({alias}.Spec),lower({paramName}))>0 OR instr(lower(COALESCE({alias}.Color,'')),lower({paramName}))>0 OR instr(lower(COALESCE({alias}.MaterialCode,'')),lower({paramName}))>0 OR instr(lower(COALESCE({alias}.Note,'')),lower({paramName}))>0 OR instr(lower(COALESCE({alias}.FitModels,'')),lower({paramName}))>0 OR instr(lower(COALESCE({alias}.Location,'')),lower({paramName}))>0)";
+        $"(instr(lower(COALESCE({alias}.Alias,'')),lower({paramName}))>0 OR instr(lower({alias}.Name),lower({paramName}))>0 OR instr(lower({alias}.Spec),lower({paramName}))>0 OR instr(lower(COALESCE({alias}.Color,'')),lower({paramName}))>0 OR instr(lower(COALESCE({alias}.MaterialCode,'')),lower({paramName}))>0 OR instr(lower(COALESCE({alias}.Note,'')),lower({paramName}))>0 OR instr(lower(COALESCE({alias}.FitModels,'')),lower({paramName}))>0 OR instr(lower(COALESCE({alias}.Location,'')),lower({paramName}))>0)";
     private static string ProductSearchWhere(string alias,string search,List<(string Key,object? Value)> args)
     {args.Add(("$search",search.Trim()));return ProductSearchCondition(alias,"$search");}
     private static (string Doc,string Line,List<(string Key,object? Value)> Args) QueryWhere(QueryFilter f)
@@ -36,8 +42,14 @@ public sealed partial class StockService
         if(!f.Inventory)doc+=" AND d.Kind IN ('Purchase','Sale')";
         if(f.Kind!=null){doc+=" AND d.Kind=$kind";args.Add(("$kind",f.Kind.ToString()));}
         if(!string.IsNullOrEmpty(f.Channel)){doc+=" AND d.Channel=$channel";args.Add(("$channel",f.Channel));}
+        if(f.Township!=null)
+        {
+            if(f.Township==UnknownTownshipLabel||f.Township.Length==0) doc+=" AND d.TownshipSnapshot=''";
+            else { doc+=" AND d.TownshipSnapshot=$township"; args.Add(("$township",f.Township)); }
+        }
+        if(f.PartnerId!=null){doc+=" AND d.PartnerId=$partnerId";args.Add(("$partnerId",f.PartnerId.Value));}
         if(f.Status!=StatusFilter.All){doc+=" AND d.Status=$status";args.Add(("$status",f.Status==StatusFilter.Valid?"Valid":"Voided"));}
-        var line=IdentityWhere("l",f.Products,args)+" AND "+SearchWhere("l",f.Search,args);
+        var line=IdentityWhere("l",f.Products,args)+" AND "+SearchWhere("l",f.Search,args,"d");
         return(doc,line,args);
     }
     public PageResult<Product> ProductPage(ProductFilter? filter=null,string search="",bool includeInactive=false,int page=0,int size=100)
@@ -65,7 +77,7 @@ public sealed partial class StockService
             var docs=new List<DocumentRecord>();foreach(var id in ids)
             {
                 var doc=GetDocument(cn,null,id);var lines=new List<DocumentLine>();var args=w.Args.ToList();args.Add(("$doc",id));
-                using(var cmd=Command(cn,null,$"SELECT {LineColumns} FROM DocumentLine l INDEXED BY UX_Line_Order WHERE l.DocumentId=$doc AND {w.Line} ORDER BY l.LineOrder",args.ToArray()))
+                using(var cmd=Command(cn,null,$"SELECT {LineColumns} FROM DocumentLine l INDEXED BY UX_Line_Order JOIN Document d ON d.Id=l.DocumentId WHERE l.DocumentId=$doc AND {w.Line} ORDER BY l.LineOrder",args.ToArray()))
                 using(var r=cmd.ExecuteReader())while(r.Read())lines.Add(ReadLine(r));docs.Add(doc with{Lines=lines});
             }
             return new(docs,count);
@@ -74,9 +86,9 @@ public sealed partial class StockService
     public IEnumerable<LedgerRow> Ledger(QueryFilter filter,CancellationToken token=default)
     {
         using var cn=Connect();using var tx=cn.BeginTransaction(deferred:true);var w=QueryWhere(filter);
-        using var cmd=Command(cn,tx,$"SELECT {LineColumns},d.Number,d.OccurredAt,d.Kind,d.Channel,d.Status,COALESCE(d.VoidAt,''),d.Reason FROM Document d JOIN DocumentLine l ON l.DocumentId=d.Id WHERE {w.Doc} AND {w.Line} ORDER BY julianday(d.OccurredAt) DESC,d.Id DESC,l.LineOrder",w.Args.ToArray());
+        using var cmd=Command(cn,tx,$"SELECT {LineColumns},d.Number,d.OccurredAt,d.Kind,d.Channel,d.Status,COALESCE(d.VoidAt,''),d.Reason,d.TownshipSnapshot,d.PartnerNameSnapshot FROM Document d JOIN DocumentLine l ON l.DocumentId=d.Id WHERE {w.Doc} AND {w.Line} ORDER BY julianday(d.OccurredAt) DESC,d.Id DESC,l.LineOrder",w.Args.ToArray());
         using var registration=token.Register(cmd.Cancel);using var r=cmd.ExecuteReader();
-        while(r.Read()){token.ThrowIfCancellationRequested();yield return new(r.GetString(17),r.GetString(18),Enum.Parse<DocumentKind>(r.GetString(19)),r.GetString(20),Enum.Parse<RecordStatus>(r.GetString(21)),r.GetString(22),r.GetString(23),ReadLine(r));}
+        while(r.Read()){token.ThrowIfCancellationRequested();yield return new(r.GetString(17),r.GetString(18),Enum.Parse<DocumentKind>(r.GetString(19)),r.GetString(20),Enum.Parse<RecordStatus>(r.GetString(21)),r.GetString(22),r.GetString(23),ReadLine(r),r.GetString(24),r.GetString(25));}
     }
     public IEnumerable<Product> Inventory(ProductFilter? filter=null,string search="",CancellationToken token=default)
     {

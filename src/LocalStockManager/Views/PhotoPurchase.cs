@@ -30,13 +30,17 @@ public sealed partial class ReviewRow : ObservableObject
     [ObservableProperty] private string _spec = "";
     [ObservableProperty] private string _color = "";
     [ObservableProperty] private string _code = "";
+    [ObservableProperty] private string _alias = "";
     [ObservableProperty] private string _quantityText = "";
     [ObservableProperty] private bool _isChecked;
     [ObservableProperty] private string _hint = "";
     [ObservableProperty] private string _productText = "还没选货品";
     private bool applyingProduct;
+    private bool updatingAliasAutomatically;
     public long? ProductId { get; set; }
+    public string OriginalProductAlias { get; private set; } = "";
     public bool Edited { get; set; }
+    public bool AliasEdited { get; set; }
     public bool ManuallySelected { get; set; }
     public int PhotoIndex { get; set; }
     public RecognizedRow? Original { get; set; }
@@ -47,12 +51,35 @@ public sealed partial class ReviewRow : ObservableObject
         set { var i = Array.IndexOf(TypeNames, value); if (i >= 0) TypeIndex = i; }
     }
     public ProductType Type => TypeIndex is >= 0 and <= 3 ? (ProductType)(TypeIndex + 1) : ProductType.Unknown;
+    public long QuantitySortKey => IntegerInput.TryParse(QuantityText.Trim(), 0, out var v) ? v : -1;
+    public bool HasHint => !string.IsNullOrWhiteSpace(Hint);
 
     public bool NeedsAttention =>
         Type == ProductType.Unknown ||
         !IntegerInput.TryParse(QuantityText.Trim(), 0, out _) ||
         (ProductId == null && Name.Trim().Length == 0 && !(Type == ProductType.Accessory && Spec.Trim().Length > 0)) ||
-        Hint.Length > 0;
+        HasHint;
+
+    public string StatusBadge => HasHint ? "⚠ 待核对" : ProductId != null ? "✓ 已有" : "新建";
+
+    public string StatusPrimary => HasHint
+        ? ProductNameFormatter.CleanSingleLine(Hint)
+        : !string.IsNullOrWhiteSpace(Alias) ? Alias.Trim() : "待设俗名";
+
+    public string StatusSecondary => HasHint
+        ? (!string.IsNullOrWhiteSpace(Alias) ? $"俗名：{Alias.Trim()}" : ProductText)
+        : ProductId != null ? "✓ 已有货品" : "新建货品";
+
+    public void RefreshSuggestedAlias()
+    {
+        if (applyingProduct || AliasEdited || ProductId != null) return;
+        updatingAliasAutomatically = true;
+        try
+        {
+            Alias = ProductNameFormatter.SuggestAlias(Type, Name, Spec, Color);
+        }
+        finally { updatingAliasAutomatically = false; }
+    }
 
     public void ApplyProduct(Product product, string text)
     {
@@ -61,11 +88,15 @@ public sealed partial class ReviewRow : ObservableObject
         {
             ProductId = product.Id;
             Name = product.Name;
-            Spec = product.Spec;
+            Spec = ProductNameFormatter.CleanSingleLine(product.Spec);
             Color = product.Color ?? "";
             Code = product.MaterialCode ?? "";
+            Alias = product.Alias;
+            OriginalProductAlias = product.Alias;
+            AliasEdited = false;
             TypeIndex = product.Type is >= ProductType.Vehicle and <= ProductType.Accessory ? (int)product.Type - 1 : 4;
             ProductText = text;
+            NotifyStatusChanged();
         }
         finally { applyingProduct = false; }
     }
@@ -77,9 +108,21 @@ public sealed partial class ReviewRow : ObservableObject
         if (ProductId != null)
         {
             ProductId = null;
+            OriginalProductAlias = "";
             ManuallySelected = false;
             ProductText = "资料已改，请重选或入库时新建";
         }
+        RefreshSuggestedAlias();
+        NotifyStatusChanged();
+    }
+
+    private void NotifyStatusChanged()
+    {
+        OnPropertyChanged(nameof(HasHint));
+        OnPropertyChanged(nameof(NeedsAttention));
+        OnPropertyChanged(nameof(StatusBadge));
+        OnPropertyChanged(nameof(StatusPrimary));
+        OnPropertyChanged(nameof(StatusSecondary));
     }
 
     public void StepQuantity(int delta)
@@ -89,23 +132,28 @@ public sealed partial class ReviewRow : ObservableObject
         QuantityText = next.ToString(CultureInfo.InvariantCulture);
     }
 
-    partial void OnNameChanged(string value) { InvalidateMatchedProduct(); OnPropertyChanged(nameof(NeedsAttention)); }
-    partial void OnSpecChanged(string value) { InvalidateMatchedProduct(); OnPropertyChanged(nameof(NeedsAttention)); }
+    partial void OnNameChanged(string value) { InvalidateMatchedProduct(); }
+    partial void OnSpecChanged(string value) { InvalidateMatchedProduct(); }
     partial void OnColorChanged(string value) { InvalidateMatchedProduct(); }
     partial void OnCodeChanged(string value) { InvalidateMatchedProduct(); }
-    partial void OnQuantityTextChanged(string value) { if (!applyingProduct) Edited = true; OnPropertyChanged(nameof(NeedsAttention)); }
-    partial void OnHintChanged(string value) { OnPropertyChanged(nameof(NeedsAttention)); }
-    partial void OnProductTextChanged(string value) { OnPropertyChanged(nameof(NeedsAttention)); }
+    partial void OnAliasChanged(string value)
+    {
+        if (!applyingProduct && !updatingAliasAutomatically) AliasEdited = true;
+        NotifyStatusChanged();
+    }
+    partial void OnQuantityTextChanged(string value) { if (!applyingProduct) Edited = true; NotifyStatusChanged(); }
+    partial void OnHintChanged(string value) { NotifyStatusChanged(); }
+    partial void OnProductTextChanged(string value) { NotifyStatusChanged(); }
     partial void OnTypeIndexChanged(int value)
     {
         InvalidateMatchedProduct();
         OnPropertyChanged(nameof(TypeName));
-        OnPropertyChanged(nameof(NeedsAttention));
     }
 }
 
 public sealed class PhotoPurchaseWindow : Window
 {
+    private static readonly HttpClient RecognitionHttpClient = new(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
     private readonly StockService service;
     private readonly ObservableCollection<ReviewRow> rows = [];
     private readonly Image image = new() { Stretch = Stretch.Fill };
@@ -158,6 +206,35 @@ public sealed class PhotoPurchaseWindow : Window
     private readonly Button upgradeButton = new() { Content = "换 DeepSeek 再认一次", Visibility = Visibility.Collapsed };
     private readonly Button cancelButton = new() { Content = "停下", Visibility = Visibility.Collapsed };
     private readonly DataGrid grid = new() { IsReadOnly = false };
+    private readonly Border selectedRowCard = new()
+    {
+        Style = (Style)Application.Current.FindResource("Card"),
+        Background = (Brush)Application.Current.FindResource("SubtleSurface"),
+        Padding = new(12, 8, 12, 8),
+        Margin = new(0, 8, 0, 0),
+        Visibility = Visibility.Collapsed
+    };
+    private readonly TextBox selectedAliasBox = new() { MinHeight = 36, Height = 36, FontSize = 15, Padding = new(8, 2, 8, 2), Margin = new(0, 0, 12, 0) };
+    private readonly TextBox selectedCodeBox = new() { MinHeight = 36, Height = 36, FontSize = 15, Padding = new(8, 2, 8, 2), Width = 150, Margin = new(0, 0, 12, 0) };
+    private readonly TextBlock selectedStatusText = new() { FontSize = 14, Foreground = (Brush)Application.Current.FindResource("Muted"), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly Border selectedHintBanner = new()
+    {
+        Background = (Brush)Application.Current.FindResource("WarningSurface"),
+        BorderBrush = (Brush)Application.Current.FindResource("Warning"),
+        BorderThickness = new(1),
+        CornerRadius = new(6),
+        Padding = new(10, 6, 10, 6),
+        Margin = new(0, 8, 0, 0),
+        Visibility = Visibility.Collapsed
+    };
+    private readonly TextBlock selectedHintText = new()
+    {
+        FontSize = 14,
+        FontWeight = FontWeights.SemiBold,
+        Foreground = (Brush)Application.Current.FindResource("Warning"),
+        TextWrapping = TextWrapping.Wrap
+    };
+    private bool syncingSelectedBar;
     private BitmapSource? bitmap;
     private BitmapSource? originalBitmap;
     private readonly string workDirectory = Path.Combine(DataPaths.TempDirectoryFromEnvironment(), "stock-recognition", Guid.NewGuid().ToString("N"));
@@ -167,6 +244,7 @@ public sealed class PhotoPurchaseWindow : Window
     private string lastStyle = "";
     private int lastPreparedSegmentCount;
     private CancellationTokenSource? recognizing;
+    public bool Committed { get; private set; }
     private enum CropMode { None, Box, Quad }
     private CropMode cropMode;
     private Point dragStart;
@@ -176,11 +254,12 @@ public sealed class PhotoPurchaseWindow : Window
     public PhotoPurchaseWindow(StockService service)
     {
         this.service = service;
-        Title = "拍照进货"; Width = 1220; Height = 700; MinWidth = 960; MinHeight = 560;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner; AllowDrop = true;
+        Title = "拍照进货"; Width = 1360; Height = 760; MinWidth = 980; MinHeight = 600;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen; AllowDrop = true;
         Drop += OnDrop; DragOver += (_, e) => e.Effects = DragDropEffects.Copy;
         Closed += (_, _) =>
         {
+            UiSettings.AllowColumnSortChanged -= OnAllowColumnSortChanged;
             recognizing?.Cancel();
             recognizing?.Dispose();
             recognizing = null;
@@ -195,8 +274,8 @@ public sealed class PhotoPurchaseWindow : Window
             UpdateRowsSummary();
         };
         var root = new Grid { Margin = new(14) };
-        root.ColumnDefinitions.Add(new() { Width = new(2, GridUnitType.Star) }); // 图片约40%
-        root.ColumnDefinitions.Add(new() { Width = new(3, GridUnitType.Star) }); // 填写约60%
+        root.ColumnDefinitions.Add(new() { Width = new(38, GridUnitType.Star) }); // 图片约38%
+        root.ColumnDefinitions.Add(new() { Width = new(62, GridUnitType.Star) }); // 填写约62%
         root.Children.Add(BuildLeft()); root.Children.Add(BuildRight());
         Grid.SetColumn(root.Children[1], 1);
         Content = root;
@@ -209,6 +288,9 @@ public sealed class PhotoPurchaseWindow : Window
     {
         if (e.PropertyName is nameof(ReviewRow.QuantityText) or nameof(ReviewRow.NeedsAttention) or nameof(ReviewRow.IsChecked))
             UpdateRowsSummary();
+        if (sender is ReviewRow changed && ReferenceEquals(changed, grid.SelectedItem) &&
+            e.PropertyName is nameof(ReviewRow.Alias) or nameof(ReviewRow.Code) or nameof(ReviewRow.Hint) or nameof(ReviewRow.ProductText) or nameof(ReviewRow.StatusBadge))
+            SyncSelectedRowBar();
     }
 
     private void UpdateRowsSummary()
@@ -346,7 +428,7 @@ public sealed class PhotoPurchaseWindow : Window
         commit.Style = (Style)Application.Current.FindResource("SuccessButton");
         commit.Margin = new(8, 0, 8, 0);
         commit.Padding = new(22, 10, 22, 10);
-        var cancelWin = Button("取消（不入库）", (_, _) => DialogResult = false);
+        var cancelWin = Button("取消（不入库）", (_, _) => Close());
         cancelWin.Margin = new(0);
         actionButtons.Children.Add(commit);
         actionButtons.Children.Add(cancelWin);
@@ -356,14 +438,98 @@ public sealed class PhotoPurchaseWindow : Window
         bottomCard.Child = bottomDock;
         DockPanel.SetDock(bottomCard, Dock.Bottom); panel.Children.Add(bottomCard);
 
+        var selectedBar = BuildSelectedRowBar();
+        DockPanel.SetDock(selectedBar, Dock.Bottom); panel.Children.Add(selectedBar);
+
         ConfigureGrid();
         panel.Children.Add(grid);
         return panel;
     }
 
+    private Border BuildSelectedRowBar()
+    {
+        var stack = new StackPanel();
+        var rowGrid = new Grid();
+        rowGrid.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        rowGrid.ColumnDefinitions.Add(new() { Width = new(1.6, GridUnitType.Star) });
+        rowGrid.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        rowGrid.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        rowGrid.ColumnDefinitions.Add(new() { Width = new(1.0, GridUnitType.Star) });
+
+        var aliasLabel = new TextBlock { Text = "俗名（店里叫法）：", FontSize = 14, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 6, 0) };
+        Grid.SetColumn(aliasLabel, 0);
+        selectedAliasBox.ToolTip = "如：路行M3 亮红 带尾箱、60V22A 铅酸电池；随时可改，不影响原单身份";
+        selectedAliasBox.TextChanged += (_, _) =>
+        {
+            if (syncingSelectedBar || grid.SelectedItem is not ReviewRow r) return;
+            syncingSelectedBar = true;
+            try { r.Alias = selectedAliasBox.Text; }
+            finally { syncingSelectedBar = false; }
+        };
+        Grid.SetColumn(selectedAliasBox, 1);
+
+        var codeLabel = new TextBlock { Text = "编码：", FontSize = 14, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 6, 0) };
+        Grid.SetColumn(codeLabel, 2);
+        selectedCodeBox.TextChanged += (_, _) =>
+        {
+            if (syncingSelectedBar || grid.SelectedItem is not ReviewRow r) return;
+            syncingSelectedBar = true;
+            try { r.Code = selectedCodeBox.Text; }
+            finally { syncingSelectedBar = false; }
+        };
+        Grid.SetColumn(selectedCodeBox, 3);
+        Grid.SetColumn(selectedStatusText, 4);
+
+        rowGrid.Children.Add(aliasLabel);
+        rowGrid.Children.Add(selectedAliasBox);
+        rowGrid.Children.Add(codeLabel);
+        rowGrid.Children.Add(selectedCodeBox);
+        rowGrid.Children.Add(selectedStatusText);
+
+        selectedHintBanner.Child = selectedHintText;
+        stack.Children.Add(rowGrid);
+        stack.Children.Add(selectedHintBanner);
+        selectedRowCard.Child = stack;
+        return selectedRowCard;
+    }
+
+    private void SyncSelectedRowBar()
+    {
+        if (syncingSelectedBar) return;
+        if (grid.SelectedItem is not ReviewRow row)
+        {
+            selectedRowCard.Visibility = Visibility.Collapsed;
+            return;
+        }
+        syncingSelectedBar = true;
+        try
+        {
+            selectedRowCard.Visibility = Visibility.Visible;
+            if (selectedAliasBox.Text != row.Alias) selectedAliasBox.Text = row.Alias;
+            if (selectedCodeBox.Text != row.Code) selectedCodeBox.Text = row.Code;
+            selectedStatusText.Text = row.ProductText;
+            selectedStatusText.ToolTip = row.ProductText;
+            if (row.HasHint)
+            {
+                selectedHintText.Text = "提醒：" + row.Hint;
+                selectedHintBanner.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                selectedHintBanner.Visibility = Visibility.Collapsed;
+            }
+        }
+        finally { syncingSelectedBar = false; }
+    }
+
     private void ConfigureGrid()
     {
         grid.ItemsSource = rows;
+        grid.MinRowHeight = 48;
+        grid.RowHeight = double.NaN;
+        grid.FontSize = 15;
+        grid.SelectionChanged += (_, _) => SyncSelectedRowBar();
+
         var rowStyle = new Style(typeof(DataGridRow));
         var warnTrigger = new DataTrigger
         {
@@ -378,26 +544,135 @@ public sealed class PhotoPurchaseWindow : Window
         grid.PreviewMouseLeftButtonDown += OnGridSingleClickEdit;
         grid.MouseDoubleClick += (_, e) =>
         {
-            if (FindVisualParent<DataGridCell>(e.OriginalSource as DependencyObject) is { Column.Header: "货品" or "提醒" })
+            if (FindVisualParent<DataGridCell>(e.OriginalSource as DependencyObject) is { Column.Header: "俗名 / 提醒" })
                 OnPickProduct(this, new RoutedEventArgs());
         };
 
-        grid.Columns.Add(new DataGridComboBoxColumn
+        grid.Columns.Add(BuildTypeColumn());
+        grid.Columns.Add(TextColumn("名称", "Name", 1.05));
+        grid.Columns.Add(TextColumn("颜色", "Color", 1.15));
+        grid.Columns.Add(TextColumn("规格/型号", "Spec", 1.85));
+        grid.Columns.Add(BuildQuantityColumn());
+        grid.Columns.Add(BuildCheckedColumn());
+        grid.Columns.Add(BuildStatusColumn());
+
+        ApplySortSetting(UiSettings.Load(service.DataDirectory).AllowColumnSort);
+        UiSettings.AllowColumnSortChanged += OnAllowColumnSortChanged;
+    }
+
+    private void OnAllowColumnSortChanged(bool allowSort) =>
+        Dispatcher.Invoke(() => ApplySortSetting(allowSort));
+
+    private void ApplySortSetting(bool allowSort)
+    {
+        grid.CanUserSortColumns = allowSort;
+        if (!allowSort)
+        {
+            CollectionViewSource.GetDefaultView(grid.ItemsSource)?.SortDescriptions.Clear();
+            foreach (var col in grid.Columns) col.SortDirection = null;
+        }
+    }
+
+    private static DataGridTemplateColumn BuildTypeColumn()
+    {
+        var textFactory = new FrameworkElementFactory(typeof(TextBlock));
+        textFactory.SetBinding(TextBlock.TextProperty, new Binding("TypeName"));
+        textFactory.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+        textFactory.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        textFactory.SetValue(FontSizeProperty, 15.0);
+        textFactory.SetValue(FontWeightProperty, FontWeights.SemiBold);
+
+        var comboFactory = new FrameworkElementFactory(typeof(ComboBox));
+        comboFactory.SetValue(ItemsControl.ItemsSourceProperty, ReviewRow.TypeNames);
+        comboFactory.SetBinding(System.Windows.Controls.Primitives.Selector.SelectedItemProperty,
+            new Binding("TypeName") { UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
+        comboFactory.SetValue(MinHeightProperty, 34.0);
+        comboFactory.SetValue(HeightProperty, 34.0);
+        comboFactory.SetValue(FontSizeProperty, 14.0);
+        comboFactory.SetValue(PaddingProperty, new Thickness(8, 0, 26, 0));
+        comboFactory.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+
+        return new DataGridTemplateColumn
         {
             Header = "类型",
-            ItemsSource = ReviewRow.TypeNames,
-            SelectedItemBinding = new Binding("TypeName") { UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged },
-            // 下拉框统一美化后箭头区变宽，列宽跟着放宽，「充电器」三个字不被箭头挤掉
-            Width = 124
+            SortMemberPath = nameof(ReviewRow.TypeIndex),
+            Width = 94,
+            CanUserResize = false,
+            CellTemplate = new DataTemplate { VisualTree = textFactory },
+            CellEditingTemplate = new DataTemplate { VisualTree = comboFactory }
+        };
+    }
+
+    private static DataGridTemplateColumn BuildCheckedColumn()
+    {
+        var checkFactory = new FrameworkElementFactory(typeof(CheckBox));
+        checkFactory.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,
+            new Binding("IsChecked") { Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
+        checkFactory.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        checkFactory.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+        checkFactory.SetValue(ToolTipProperty, "对照左边照片核对无误后打勾");
+        checkFactory.SetValue(CursorProperty, Cursors.Hand);
+        var scale = new ScaleTransform(1.2, 1.2);
+        checkFactory.SetValue(LayoutTransformProperty, scale);
+
+        return new DataGridTemplateColumn
+        {
+            Header = "已核对",
+            SortMemberPath = nameof(ReviewRow.IsChecked),
+            Width = 84,
+            CanUserResize = false,
+            CellTemplate = new DataTemplate { VisualTree = checkFactory }
+        };
+    }
+
+    private static DataGridTemplateColumn BuildStatusColumn()
+    {
+        var stackFactory = new FrameworkElementFactory(typeof(StackPanel));
+        stackFactory.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+        stackFactory.SetValue(MarginProperty, new Thickness(4, 3, 4, 3));
+        stackFactory.SetBinding(ToolTipProperty, new Binding("Hint"));
+
+        var primaryFactory = new FrameworkElementFactory(typeof(TextBlock));
+        primaryFactory.SetBinding(TextBlock.TextProperty, new Binding("StatusPrimary"));
+        primaryFactory.SetValue(TextBlock.FontSizeProperty, 14.0);
+        primaryFactory.SetValue(TextBlock.FontWeightProperty, FontWeights.SemiBold);
+        primaryFactory.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+        primaryFactory.SetValue(TextBlock.TextWrappingProperty, TextWrapping.NoWrap);
+        var primaryStyle = new Style(typeof(TextBlock));
+        primaryStyle.Setters.Add(new Setter(TextBlock.ForegroundProperty, Application.Current.FindResource("Ink")));
+        primaryStyle.Triggers.Add(new DataTrigger
+        {
+            Binding = new Binding("HasHint"),
+            Value = true,
+            Setters = { new Setter(TextBlock.ForegroundProperty, Application.Current.FindResource("WarningInk")) }
         });
-        grid.Columns.Add(TextColumn("名称", "Name", 1.3));
-        grid.Columns.Add(TextColumn("规格/型号", "Spec", 1.7));
-        grid.Columns.Add(TextColumn("颜色", "Color", 0.9));
-        grid.Columns.Add(TextColumn("编码", "Code", 1.0));
-        grid.Columns.Add(BuildQuantityColumn());
-        grid.Columns.Add(new DataGridCheckBoxColumn { Header = "已核对", Binding = new Binding("IsChecked"), Width = 76 });
-        grid.Columns.Add(new DataGridTextColumn { Header = "货品", Binding = new Binding("ProductText"), IsReadOnly = true, Width = new(1.4, DataGridLengthUnitType.Star) });
-        grid.Columns.Add(new DataGridTextColumn { Header = "提醒", Binding = new Binding("Hint"), IsReadOnly = true, Width = new(1.5, DataGridLengthUnitType.Star) });
+        primaryFactory.SetValue(StyleProperty, primaryStyle);
+
+        var secondaryFactory = new FrameworkElementFactory(typeof(TextBlock));
+        secondaryFactory.SetBinding(TextBlock.TextProperty, new Binding("StatusSecondary"));
+        secondaryFactory.SetValue(TextBlock.FontSizeProperty, 12.5);
+        secondaryFactory.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+        secondaryFactory.SetValue(MarginProperty, new Thickness(0, 2, 0, 0));
+        var secondaryStyle = new Style(typeof(TextBlock));
+        secondaryStyle.Setters.Add(new Setter(TextBlock.ForegroundProperty, Application.Current.FindResource("Muted")));
+        secondaryStyle.Triggers.Add(new DataTrigger
+        {
+            Binding = new Binding("StatusBadge"),
+            Value = "✓ 已有",
+            Setters = { new Setter(TextBlock.ForegroundProperty, Application.Current.FindResource("SuccessInk")) }
+        });
+        secondaryFactory.SetValue(StyleProperty, secondaryStyle);
+
+        stackFactory.AppendChild(primaryFactory);
+        stackFactory.AppendChild(secondaryFactory);
+
+        return new DataGridTemplateColumn
+        {
+            Header = "俗名 / 提醒",
+            SortMemberPath = nameof(ReviewRow.StatusPrimary),
+            Width = new(1.55, DataGridLengthUnitType.Star),
+            CellTemplate = new DataTemplate { VisualTree = stackFactory }
+        };
     }
 
     private DataGridTemplateColumn BuildQuantityColumn()
@@ -408,30 +683,40 @@ public sealed class PhotoPurchaseWindow : Window
         panelFactory.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
 
         var minusFactory = new FrameworkElementFactory(typeof(Button));
-        minusFactory.SetValue(ContentProperty, "-");
-        minusFactory.SetValue(WidthProperty, 34.0);
-        minusFactory.SetValue(MinHeightProperty, 36.0);
+        minusFactory.SetValue(ContentProperty, "−");
+        minusFactory.SetValue(MinWidthProperty, 0.0);
+        minusFactory.SetValue(WidthProperty, 30.0);
+        minusFactory.SetValue(MinHeightProperty, 32.0);
+        minusFactory.SetValue(HeightProperty, 32.0);
         minusFactory.SetValue(PaddingProperty, new Thickness(0));
-        minusFactory.SetValue(MarginProperty, new Thickness(0, 0, 4, 0));
+        minusFactory.SetValue(MarginProperty, new Thickness(0));
+        minusFactory.SetValue(FontSizeProperty, 18.0);
         minusFactory.SetValue(FontWeightProperty, FontWeights.Bold);
         minusFactory.AddHandler(System.Windows.Controls.Primitives.ButtonBase.ClickEvent,
             new RoutedEventHandler((s, _) => { if ((s as FrameworkElement)?.DataContext is ReviewRow r) r.StepQuantity(-1); }));
 
         var boxFactory = new FrameworkElementFactory(typeof(TextBox));
         boxFactory.SetBinding(TextBox.TextProperty, new Binding("QuantityText") { UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
-        boxFactory.SetValue(WidthProperty, 64.0);
-        boxFactory.SetValue(MinHeightProperty, 36.0);
-        boxFactory.SetValue(PaddingProperty, new Thickness(4, 2, 4, 2));
+        boxFactory.SetValue(MinWidthProperty, 0.0);
+        boxFactory.SetValue(WidthProperty, 50.0);
+        boxFactory.SetValue(MinHeightProperty, 32.0);
+        boxFactory.SetValue(HeightProperty, 32.0);
+        boxFactory.SetValue(PaddingProperty, new Thickness(2, 0, 2, 0));
+        boxFactory.SetValue(MarginProperty, new Thickness(4, 0, 4, 0));
         boxFactory.SetValue(TextBox.TextAlignmentProperty, TextAlignment.Center);
-        boxFactory.SetValue(FontSizeProperty, 18.0);
+        boxFactory.SetValue(VerticalContentAlignmentProperty, VerticalAlignment.Center);
+        boxFactory.SetValue(FontSizeProperty, 17.0);
         boxFactory.SetValue(FontWeightProperty, FontWeights.Bold);
 
         var plusFactory = new FrameworkElementFactory(typeof(Button));
         plusFactory.SetValue(ContentProperty, "+");
-        plusFactory.SetValue(WidthProperty, 34.0);
-        plusFactory.SetValue(MinHeightProperty, 36.0);
+        plusFactory.SetValue(MinWidthProperty, 0.0);
+        plusFactory.SetValue(WidthProperty, 30.0);
+        plusFactory.SetValue(MinHeightProperty, 32.0);
+        plusFactory.SetValue(HeightProperty, 32.0);
         plusFactory.SetValue(PaddingProperty, new Thickness(0));
-        plusFactory.SetValue(MarginProperty, new Thickness(4, 0, 0, 0));
+        plusFactory.SetValue(MarginProperty, new Thickness(0));
+        plusFactory.SetValue(FontSizeProperty, 18.0);
         plusFactory.SetValue(FontWeightProperty, FontWeights.Bold);
         plusFactory.AddHandler(System.Windows.Controls.Primitives.ButtonBase.ClickEvent,
             new RoutedEventHandler((s, _) => { if ((s as FrameworkElement)?.DataContext is ReviewRow r) r.StepQuantity(1); }));
@@ -443,7 +728,9 @@ public sealed class PhotoPurchaseWindow : Window
         return new DataGridTemplateColumn
         {
             Header = "数量",
-            Width = 152,
+            SortMemberPath = nameof(ReviewRow.QuantitySortKey),
+            Width = 126,
+            CanUserResize = false,
             CellTemplate = new DataTemplate { VisualTree = panelFactory }
         };
     }
@@ -452,9 +739,10 @@ public sealed class PhotoPurchaseWindow : Window
     {
         if (FindVisualParent<System.Windows.Controls.Primitives.ButtonBase>(e.OriginalSource as DependencyObject) != null) return;
         if (FindVisualParent<TextBox>(e.OriginalSource as DependencyObject) != null) return;
+        if (FindVisualParent<CheckBox>(e.OriginalSource as DependencyObject) != null) return;
         var cell = FindVisualParent<DataGridCell>(e.OriginalSource as DependencyObject);
         if (cell == null || cell.IsEditing || cell.IsReadOnly) return;
-        if (cell.Column is DataGridTemplateColumn) return;
+        if (cell.Column is DataGridTemplateColumn && cell.Column.Header as string != "类型") return;
         if (!cell.IsFocused) cell.Focus();
         grid.BeginEdit(e);
     }
@@ -469,8 +757,29 @@ public sealed class PhotoPurchaseWindow : Window
         return null;
     }
 
-    private static DataGridTextColumn TextColumn(string header, string path, double star) => new()
-    { Header = header, Binding = new Binding(path) { UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged }, Width = new(star, DataGridLengthUnitType.Star) };
+    private static DataGridTextColumn TextColumn(string header, string path, double star)
+    {
+        var elementStyle = new Style(typeof(TextBlock));
+        elementStyle.Setters.Add(new Setter(VerticalAlignmentProperty, VerticalAlignment.Center));
+        elementStyle.Setters.Add(new Setter(TextBlock.TextWrappingProperty, TextWrapping.Wrap));
+        elementStyle.Setters.Add(new Setter(TextBlock.PaddingProperty, new Thickness(4, 6, 4, 6)));
+        elementStyle.Setters.Add(new Setter(TextBlock.FontSizeProperty, 15.0));
+
+        var editStyle = new Style(typeof(TextBox));
+        editStyle.Setters.Add(new Setter(MinHeightProperty, 34.0));
+        editStyle.Setters.Add(new Setter(PaddingProperty, new Thickness(6, 4, 6, 4)));
+        editStyle.Setters.Add(new Setter(FontSizeProperty, 15.0));
+        editStyle.Setters.Add(new Setter(VerticalContentAlignmentProperty, VerticalAlignment.Center));
+
+        return new DataGridTextColumn
+        {
+            Header = header,
+            Binding = new Binding(path) { UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged },
+            Width = new(star, DataGridLengthUnitType.Star),
+            ElementStyle = elementStyle,
+            EditingElementStyle = editStyle
+        };
+    }
     private static Button Button(string text, RoutedEventHandler click)
     { var button = new Button { Content = text }; button.Click += click; return button; }
 
@@ -498,7 +807,11 @@ public sealed class PhotoPurchaseWindow : Window
             SetBitmap(originalBitmap);
             status.Text = "第 2 步：如果照片周围有无关杂物，点“框选裁剪”框住表格；然后勾选“我看过截图”再点识别。";
         }
-        catch (Exception) { status.Text = "这张照片打不开，请换一张。"; }
+        catch (FileNotFoundException) { status.Text = "找不到这张照片文件了，请重新选一张。"; }
+        catch (UnauthorizedAccessException) { status.Text = "没有权限读取这张照片，请先复制到桌面或图片文件夹再选。"; }
+        catch (InvalidDataException ex) { status.Text = $"这张照片内容有问题，打不开（{ex.Message}），请换一张。"; }
+        catch (Exception ex) when (ex is NotSupportedException or FileFormatException) { status.Text = "这张照片格式不对或文件损坏，打不开，请换一张 JPG 或 PNG 照片。"; }
+        catch (Exception ex) { status.Text = $"这张照片打不开，请换一张。（错误：{ex.GetType().Name}：{ex.Message}）"; }
     }
     private void SetBitmap(BitmapSource source)
     {
@@ -655,8 +968,7 @@ public sealed class PhotoPurchaseWindow : Window
                 var examples = supplement && first != null
                     ? service.RelevantCorrectionExamples(first.Rows.Select(r => r.Name).Concat(first.Rows.Select(r => r.MaterialCode)))
                     : null;
-                using var client = new HttpClient();
-                var serviceProvider = Shared.RecognitionProviderFactory.Create(client, configuration,
+                var serviceProvider = Shared.RecognitionProviderFactory.Create(RecognitionHttpClient, configuration,
                     new Shared.RecognitionContext(examples, segments));
                 var result = await serviceProvider.RecognizeAsync(prepared.Path, token);
                 first ??= result;
@@ -730,22 +1042,42 @@ public sealed class PhotoPurchaseWindow : Window
         foreach (var (shared, row) in result.Rows.Zip(core.Rows))
         {
             var match = service.MatchRecognition(row, lastStyle);
+            var hints = row.Issues.Concat(
+                Shared.RecognitionPolicy.QuantityWarnings(shared, result.ActualQuantityColumn)).ToList();
+            if (Shared.RecognitionParser.Quantity(shared.RawQuantity, out var actualQty) && actualQty == 0)
+                hints.Add("实发为 0，本次未到货，可保留 0 或删掉这行");
+            foreach (var candidate in shared.QuantityCandidates.Where(c => c.Header.Contains("欠发", StringComparison.Ordinal)))
+            {
+                if (Shared.RecognitionParser.Quantity(candidate.Value.Trim(), out var shortageQty) && shortageQty > 0)
+                {
+                    hints.Add($"原单欠发 {shortageQty}，未计入本次入库");
+                    break;
+                }
+            }
+            var cleanName = ProductNameFormatter.CleanSingleLine(row.Name);
+            var cleanSpec = ProductNameFormatter.CleanSingleLine(row.Spec);
+            var cleanColor = ProductNameFormatter.CleanSingleLine(row.Color);
             var review = new ReviewRow
             {
                 TypeIndex = row.Type == ProductType.Unknown ? 4 : (int)row.Type - 1,
-                Name = row.Name, Spec = row.Spec, Color = row.Color, Code = row.MaterialCode,
+                Name = cleanName, Spec = cleanSpec, Color = cleanColor, Code = row.MaterialCode,
                 QuantityText = row.RawQuantity, PhotoIndex = photoIndex, Original = row,
-                Hint = string.Join("；", row.Issues.Concat(
-                    Shared.RecognitionPolicy.QuantityWarnings(shared, result.ActualQuantityColumn)).Distinct())
+                Hint = string.Join("；", hints.Distinct())
             };
             if (match.Selected is { } product)
                 review.ApplyProduct(product, $"已匹配：{product.Display}");
-            else if (match.Candidates.Count > 0)
-                review.ProductText = $"有 {match.Candidates.Count} 个相近货品，点“选已有货品”挑一个";
+            else
+            {
+                review.RefreshSuggestedAlias();
+                if (match.Candidates.Count > 0)
+                    review.ProductText = $"有 {match.Candidates.Count} 个相近货品，点“选已有货品”挑一个";
+            }
             review.Edited = false;
             rows.Add(review); lastPhotoRows.Add(review);
         }
+        if (grid.SelectedItem == null && rows.Count > 0) grid.SelectedIndex = 0;
         UpdateRowsSummary();
+        SyncSelectedRowBar();
     }
     private void SetBusy(bool busy, string message)
     {
@@ -758,8 +1090,9 @@ public sealed class PhotoPurchaseWindow : Window
 
     private sealed class ProductPickItem(Product product, StockService service)
     {
-        public string Title => product.Display;
+        public string Title => product.ShortTitle;
         public string StockLine =>
+            (product.FactorySummary.Length > 0 ? product.FactorySummary + "\n" : "") +
             $"仓库 {product.Warehouse} · 店面 {product.Store} · 一共 {product.Total}{product.Unit}" +
             (product.Location.Length > 0 ? $" · 放在哪：{product.Location}" : "");
         // 延迟按需解码缩略图（仅当虚拟化 ListBox 渲染到该行时触发），命中 LRU 缓存、不锁文件。
@@ -866,6 +1199,7 @@ public sealed class PhotoPurchaseWindow : Window
         panel.Children.Add(new TextBlock { Text = "搜型号、颜色、编码、俗称或位置，对照照片双击或点“就选这个”：", FontWeight = FontWeights.SemiBold, Margin = new(0, 0, 0, 8) });
         panel.Children.Add(search); panel.Children.Add(list);
         var window = new Window { Title = "选已有货品", Width = 760, Height = 580, Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = panel };
+        WindowChromeHelper.HideMinimizeButton(window);
         var ok = new Button { Content = "就选这个", Style = (Style)Application.Current.FindResource("Primary"), IsDefault = true, Margin = new(0, 10, 8, 0) };
         var cancel = new Button { Content = "取消", IsCancel = true, Margin = new(0, 10, 0, 0) };
         ok.Click += (_, _) => window.DialogResult = list.SelectedIndex >= 0;
@@ -879,51 +1213,85 @@ public sealed class PhotoPurchaseWindow : Window
             var product = currentItems[list.SelectedIndex];
             row.ApplyProduct(product, $"已选：{product.Display}");
             row.ManuallySelected = true;
+            SyncSelectedRowBar();
         }
     }
 
     private void OnCreateProduct(object sender, RoutedEventArgs e)
     {
         if (grid.SelectedItem is not ReviewRow row) { status.Text = "先点选右边表格里的一行。"; return; }
-        try { CreateForRow(row); status.Text = "新货品建好了（库存还是 0，点“确认入库”后才增加）。"; }
+        try { CreateForRow(row); SyncSelectedRowBar(); status.Text = "新货品建好了（库存还是 0，点“确认入库”后才增加）。"; }
         catch (BusinessException ex) { status.Text = ex.Message; }
     }
 
     private Product? FindExistingMatch(ReviewRow row)
     {
-        if (row.Type == ProductType.Accessory)
+        var name = ProductNameFormatter.CleanSingleLine(row.Name);
+        var spec = ProductNameFormatter.CleanSingleLine(row.Spec);
+        var color = ProductNameFormatter.CleanSingleLine(row.Color);
+        var code = row.Code.Trim();
+        var hasStructuredAccessoryInfo = spec.Length > 0 || color.Length > 0 || code.Length > 0;
+        if (row.Type == ProductType.Accessory && !hasStructuredAccessoryInfo)
         {
-            var model = row.Name.Trim().Length > 0 ? row.Name.Trim() : row.Spec.Trim();
-            if (model.Length == 0) return null;
-            var key = Rules.Identity(model);
-            return service.Products().FirstOrDefault(p => p.Type == ProductType.Accessory &&
+            if (name.Length == 0 || ProductNameFormatter.IsGenericAccessoryName(name)) return null;
+            var key = Rules.Identity(name);
+            return service.Products().FirstOrDefault(p => p.Type == ProductType.Accessory && !p.Complete &&
                 (Rules.Identity(p.Name) == key || Rules.Identity(p.Spec) == key));
         }
-        var exact = service.MatchRecognitionProducts(row.Type, row.Name.Trim(), row.Spec.Trim(), row.Color.Trim(), row.Code.Trim());
-        return exact.Count == 1 ? exact[0] : null;
+        var exact = service.MatchRecognitionProducts(row.Type, name, spec, color, code);
+        if (exact.Count == 1) return exact[0];
+        if (code.Length > 0)
+        {
+            var codeKey = Rules.ExactIdentity(code);
+            var byCode = service.Products().Where(p => p.Complete && p.Type == row.Type && Rules.ExactIdentity(p.MaterialCode ?? "") == codeKey).ToList();
+            if (byCode.Count == 1 &&
+                (name.Length == 0 || Rules.ExactIdentity(ProductNameFormatter.CleanSingleLine(byCode[0].Name)) == Rules.ExactIdentity(name)) &&
+                (spec.Length == 0 || Rules.ExactIdentity(ProductNameFormatter.CleanSingleLine(byCode[0].Spec)) == Rules.ExactIdentity(spec)) &&
+                (color.Length == 0 || Rules.ExactIdentity(ProductNameFormatter.CleanSingleLine(byCode[0].Color ?? "")) == Rules.ExactIdentity(color)))
+                return byCode[0];
+        }
+        return null;
     }
 
     private void CreateForRow(ReviewRow row)
     {
-        if (row.ProductId != null) return;
+        if (row.ProductId != null)
+        {
+            var cleanAlias = ProductNameFormatter.CleanSingleLine(row.Alias);
+            if (row.AliasEdited && cleanAlias != row.OriginalProductAlias)
+                service.UpdateProductAlias(row.ProductId.Value, cleanAlias);
+            return;
+        }
         if (FindExistingMatch(row) is { } existing)
         {
+            var desiredAlias = row.AliasEdited ? ProductNameFormatter.CleanSingleLine(row.Alias) : "";
             row.ApplyProduct(existing, $"已有：{existing.Display}");
+            if (desiredAlias.Length > 0 && desiredAlias != existing.Alias)
+            {
+                service.UpdateProductAlias(existing.Id, desiredAlias);
+                row.Alias = desiredAlias;
+            }
             return;
         }
         var key = Guid.NewGuid().ToString("N");
-        if (row.Type == ProductType.Accessory)
+        var name = ProductNameFormatter.CleanSingleLine(row.Name);
+        var spec = ProductNameFormatter.CleanSingleLine(row.Spec);
+        var color = ProductNameFormatter.CleanSingleLine(row.Color);
+        var code = row.Code.Trim();
+        var hasStructuredAccessoryInfo = spec.Length > 0 || color.Length > 0 || code.Length > 0;
+        if (row.Type == ProductType.Accessory && !hasStructuredAccessoryInfo)
         {
-            var model = row.Name.Trim().Length > 0 ? row.Name.Trim() : row.Spec.Trim(); // 配件允许只有型号
+            var model = name.Length > 0 ? name : spec;
             row.ProductId = service.CreateAccessory(model, key: key);
         }
         else
         {
             if (row.Type == ProductType.Unknown) throw new BusinessException("有一行还没选类型，请先选成车、电池、充电器或配件。");
-            if (row.Name.Trim().Length == 0) throw new BusinessException("有一行还没填名称，请对照照片补上。");
-            row.ProductId = service.CreateProduct(row.Type, row.Name.Trim(), row.Spec.Trim(),
-                row.Color.Trim(), row.Code.Trim(), 0, 0, key);
+            if (name.Length == 0) throw new BusinessException("有一行还没填名称，请对照照片补上。");
+            row.ProductId = service.CreateProduct(row.Type, name, spec, color, code, 0, 0, key);
         }
+        var alias = ProductNameFormatter.CleanSingleLine(row.Alias);
+        if (alias.Length > 0) service.UpdateProductAlias(row.ProductId.Value, alias);
         row.ManuallySelected = true;
         row.ProductText = $"新建：{service.GetProduct(row.ProductId.Value).Display}";
     }
@@ -971,11 +1339,7 @@ public sealed class PhotoPurchaseWindow : Window
                 }
                 return;
             }
-            var summary = string.Join("\n", rows.GroupBy(r => r.ProductId?.ToString() ?? $"{r.Type}|{r.Name.Trim()}|{r.Spec.Trim()}|{r.Color.Trim()}|{r.Code.Trim()}")
-                .Select(g => $"· {(g.First().ProductId is { } id ? service.GetProduct(id).Display : $"{ReviewRow.TypeNames[g.First().TypeIndex]} {g.First().Name} {g.First().Spec} {g.First().Color}")} × {g.Sum(r => long.Parse(r.QuantityText.Trim(), CultureInfo.InvariantCulture))}"));
-            if (!Dialogs.Confirm(this, "最后确认：把这些货记进库存？",
-                    $"确认入库吗？库存会增加：\n\n{summary}\n\n点错了之后可以作废这张单。",
-                    "确认入库", "再检查一下")) return;
+            if (!ShowConfirmPurchaseDialog(rows)) return;
             foreach (var row in rows) CreateForRow(row);
             var lines = rows.Select((row, index) => new LineInput(row.ProductId!.Value, long.Parse(row.QuantityText.Trim(), CultureInfo.InvariantCulture),
                 row.PhotoIndex + 1, row.Original?.OriginalOrder ?? "", row.Original?.Marker ?? "",
@@ -992,9 +1356,281 @@ public sealed class PhotoPurchaseWindow : Window
                     metadata[photoPaths[i]] = JsonSerializer.Serialize(new { feedback = new RecognitionFeedback(lastStyle, feedbackRows) });
             }
             service.Commit(DocumentKind.Purchase, "厂家", lines, Guid.NewGuid().ToString("N"), photoPaths, metadata);
-            DialogResult = true;
+            Committed = true;
+            Close();
         }
         catch (BusinessException ex) { status.Text = ex.Message; }
+    }
+
+    private bool ShowConfirmPurchaseDialog(IReadOnlyList<ReviewRow> reviewRows)
+    {
+        var groups = reviewRows
+            .GroupBy(r => r.ProductId?.ToString(CultureInfo.InvariantCulture) ??
+                          $"{r.Type}|{ProductNameFormatter.CleanSingleLine(r.Name)}|{ProductNameFormatter.CleanSingleLine(r.Spec)}|{ProductNameFormatter.CleanSingleLine(r.Color)}|{r.Code.Trim()}")
+            .Select(g =>
+            {
+                var first = g.First();
+                var qty = g.Sum(r => long.Parse(r.QuantityText.Trim(), CultureInfo.InvariantCulture));
+                var existing = first.ProductId is { } id ? service.GetProduct(id) : null;
+                var type = existing?.Type ?? first.Type;
+                var name = ProductNameFormatter.CleanSingleLine(existing?.Name ?? first.Name);
+                var spec = ProductNameFormatter.CleanSingleLine(existing?.Spec ?? first.Spec);
+                var color = ProductNameFormatter.CleanSingleLine(existing?.Color ?? first.Color);
+                var code = ProductNameFormatter.CleanSingleLine(existing?.MaterialCode ?? first.Code);
+                var alias = ProductNameFormatter.CleanSingleLine(first.AliasEdited ? first.Alias : (existing?.HasAlias == true ? existing.Alias : first.Alias));
+                var title = alias.Length > 0 ? alias : ProductNameFormatter.CompactTitle(type, name, spec, color);
+                var detail = ProductNameFormatter.FactorySummary(name, spec, color, code, includeName: alias.Length > 0 && name.Length > 0);
+                var unit = existing?.Unit ?? (type is >= ProductType.Vehicle and <= ProductType.Accessory ? Rules.Unit(type) : "件");
+                return (Type: type, Title: title, Detail: detail, Color: color, Unit: unit, Quantity: qty, IsExisting: existing != null);
+            })
+            .ToList();
+
+        var totalQty = groups.Sum(g => g.Quantity);
+        var categoryParts = new List<string>();
+        foreach (var type in new[] { ProductType.Vehicle, ProductType.Battery, ProductType.Charger, ProductType.Accessory, ProductType.Unknown })
+        {
+            var matched = groups.Where(g => g.Type == type && g.Quantity > 0).ToList();
+            if (matched.Count == 0) continue;
+            var label = type == ProductType.Unknown ? "其他" : Rules.TypeName(type);
+            var unit = matched[0].Unit;
+            categoryParts.Add($"{label} {matched.Sum(g => g.Quantity)} {unit}");
+        }
+
+        var root = new DockPanel { Margin = new(16) };
+
+        var headerCard = new Border
+        {
+            Style = (Style)Application.Current.FindResource("Card"),
+            Padding = new(16, 12, 16, 12),
+            Margin = new(0, 0, 0, 10)
+        };
+        var headerStack = new StackPanel();
+        headerStack.Children.Add(new TextBlock
+        {
+            Text = "最后确认：把这些货记进库存？",
+            FontSize = 20,
+            FontWeight = FontWeights.Bold
+        });
+        headerStack.Children.Add(new TextBlock
+        {
+            Text = $"共 {groups.Count} 项，合计 {totalQty} 件" + (categoryParts.Count > 0 ? $"（{string.Join(" · ", categoryParts)}）" : ""),
+            FontSize = 15,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = (Brush)Application.Current.FindResource("Accent"),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new(0, 6, 0, 0)
+        });
+        headerCard.Child = headerStack;
+        DockPanel.SetDock(headerCard, Dock.Top);
+        root.Children.Add(headerCard);
+
+        var footerCard = new Border
+        {
+            Style = (Style)Application.Current.FindResource("Card"),
+            Background = (Brush)Application.Current.FindResource("SubtleSurface"),
+            Padding = new(16, 12, 16, 12),
+            Margin = new(0, 10, 0, 0)
+        };
+        var footerDock = new DockPanel();
+        var btnRow = new StackPanel { Orientation = Orientation.Horizontal };
+        var backBtn = new Button { Content = "再检查一下", IsCancel = true, IsDefault = true, Margin = new(0, 0, 10, 0) };
+        var okBtn = new Button
+        {
+            Content = "确认入库",
+            Style = (Style)Application.Current.FindResource("SuccessButton"),
+            IsDefault = false,
+            Margin = new(0),
+            Padding = new(24, 10, 24, 10)
+        };
+        btnRow.Children.Add(backBtn);
+        btnRow.Children.Add(okBtn);
+        DockPanel.SetDock(btnRow, Dock.Right);
+        footerDock.Children.Add(btnRow);
+        footerDock.Children.Add(new TextBlock
+        {
+            Text = "点错了之后可以在「查单据」里作废这张单。",
+            FontSize = 14,
+            Foreground = (Brush)Application.Current.FindResource("Muted"),
+            VerticalAlignment = VerticalAlignment.Center,
+            TextWrapping = TextWrapping.Wrap
+        });
+        footerCard.Child = footerDock;
+        DockPanel.SetDock(footerCard, Dock.Bottom);
+        root.Children.Add(footerCard);
+
+        var listHost = new Border
+        {
+            Background = (Brush)Application.Current.FindResource("Surface"),
+            BorderBrush = (Brush)Application.Current.FindResource("Line"),
+            BorderThickness = new(1),
+            CornerRadius = new(10),
+            Padding = new(6, 4, 6, 4)
+        };
+        var listStack = new StackPanel();
+        var colHeader = new Grid { Margin = new(10, 6, 10, 6) };
+        colHeader.ColumnDefinitions.Add(new() { Width = new(66) });
+        colHeader.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+        colHeader.ColumnDefinitions.Add(new() { Width = new(130) });
+        colHeader.ColumnDefinitions.Add(new() { Width = new(56) });
+        colHeader.ColumnDefinitions.Add(new() { Width = new(96) });
+        void AddHeader(string text, int col, TextAlignment align = TextAlignment.Left)
+        {
+            var tb = new TextBlock { Text = text, FontSize = 13, FontWeight = FontWeights.Bold, Foreground = (Brush)Application.Current.FindResource("Muted"), TextAlignment = align };
+            Grid.SetColumn(tb, col);
+            colHeader.Children.Add(tb);
+        }
+        AddHeader("类型", 0);
+        AddHeader("货品 / 原厂规格", 1);
+        AddHeader("颜色", 2);
+        AddHeader("建档", 3, TextAlignment.Center);
+        AddHeader("入库数量", 4, TextAlignment.Right);
+
+        var listDock = new DockPanel();
+        DockPanel.SetDock(colHeader, Dock.Top);
+        listDock.Children.Add(colHeader);
+        listDock.Children.Add(new Border { Height = 1, Background = (Brush)Application.Current.FindResource("Line"), Margin = new(6, 0, 6, 2) });
+        DockPanel.SetDock(listDock.Children[^1], Dock.Top);
+
+        for (var i = 0; i < groups.Count; i++)
+        {
+            var g = groups[i];
+            var rowBorder = new Border
+            {
+                Background = i % 2 == 1 ? (Brush)Application.Current.FindResource("ZebraSurface") : Brushes.Transparent,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(0xED, 0xF1, 0xF7)),
+                BorderThickness = new(0, 0, 0, i == groups.Count - 1 ? 0 : 1),
+                Padding = new(10, 8, 10, 8)
+            };
+            var rowGrid = new Grid();
+            rowGrid.ColumnDefinitions.Add(new() { Width = new(66) });
+            rowGrid.ColumnDefinitions.Add(new() { Width = new(1, GridUnitType.Star) });
+            rowGrid.ColumnDefinitions.Add(new() { Width = new(130) });
+            rowGrid.ColumnDefinitions.Add(new() { Width = new(56) });
+            rowGrid.ColumnDefinitions.Add(new() { Width = new(96) });
+
+            var (tagBg, tagFg) = g.Type switch
+            {
+                ProductType.Vehicle => ("#EBF5FF", "#1D4ED8"),
+                ProductType.Battery => ("#EAF7F0", "#14532D"),
+                ProductType.Charger => ("#FFF4DE", "#9A5B00"),
+                ProductType.Accessory => ("#F3E8FF", "#6B21A8"),
+                _ => ("#E2E8F0", "#475569")
+            };
+            var tag = new Border
+            {
+                Background = (Brush)new BrushConverter().ConvertFromString(tagBg)!,
+                CornerRadius = new(5),
+                Padding = new(6, 2, 6, 2),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock
+                {
+                    Text = g.Type == ProductType.Unknown ? "其他" : Rules.TypeName(g.Type),
+                    FontSize = 13,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = (Brush)new BrushConverter().ConvertFromString(tagFg)!
+                }
+            };
+            Grid.SetColumn(tag, 0);
+
+            var nameStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 10, 0) };
+            nameStack.Children.Add(new TextBlock
+            {
+                Text = g.Title,
+                FontSize = 15,
+                FontWeight = FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap
+            });
+            if (g.Detail.Length > 0)
+                nameStack.Children.Add(new TextBlock
+                {
+                    Text = g.Detail,
+                    FontSize = 12.5,
+                    Foreground = (Brush)Application.Current.FindResource("Muted"),
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new(0, 2, 0, 0)
+                });
+            Grid.SetColumn(nameStack, 1);
+
+            var colorText = new TextBlock
+            {
+                Text = DocumentDisplay.ColorText(g.Color),
+                FontSize = 13.5,
+                Foreground = DocumentDisplay.HasColor(g.Color)
+                    ? (Brush)Application.Current.FindResource("Ink")
+                    : (Brush)Application.Current.FindResource("Muted"),
+                VerticalAlignment = VerticalAlignment.Center,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new(0, 0, 8, 0)
+            };
+            Grid.SetColumn(colorText, 2);
+
+            var flag = new Border
+            {
+                Background = g.IsExisting
+                    ? (Brush)Application.Current.FindResource("SuccessSurface")
+                    : (Brush)Application.Current.FindResource("HoverSurface"),
+                CornerRadius = new(5),
+                Padding = new(6, 2, 6, 2),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock
+                {
+                    Text = g.IsExisting ? "已有" : "新建",
+                    FontSize = 12,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = g.IsExisting
+                        ? (Brush)Application.Current.FindResource("SuccessInk")
+                        : (Brush)Application.Current.FindResource("Accent")
+                }
+            };
+            Grid.SetColumn(flag, 3);
+
+            var qtyText = new TextBlock
+            {
+                Text = $"+{g.Quantity} {g.Unit}",
+                FontSize = 17,
+                FontWeight = FontWeights.Bold,
+                Foreground = (Brush)Application.Current.FindResource("SuccessInk"),
+                TextAlignment = TextAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(qtyText, 4);
+
+            rowGrid.Children.Add(tag);
+            rowGrid.Children.Add(nameStack);
+            rowGrid.Children.Add(colorText);
+            rowGrid.Children.Add(flag);
+            rowGrid.Children.Add(qtyText);
+            rowBorder.Child = rowGrid;
+            listStack.Children.Add(rowBorder);
+        }
+
+        listDock.Children.Add(new ScrollViewer
+        {
+            Content = listStack,
+            MaxHeight = 420,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+        });
+        listHost.Child = listDock;
+        root.Children.Add(listHost);
+
+        var window = new Window
+        {
+            Title = "确认入库清单",
+            Width = 820,
+            MaxHeight = 680,
+            SizeToContent = SizeToContent.Height,
+            Owner = this,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = root
+        };
+        WindowChromeHelper.HideMinimizeButton(window);
+        backBtn.Click += (_, _) => window.DialogResult = false;
+        okBtn.Click += (_, _) => window.DialogResult = true;
+        window.Loaded += (_, _) => backBtn.Focus();
+        return window.ShowDialog() == true;
     }
 
     private void ShowSettings()
@@ -1026,6 +1662,7 @@ public sealed class PhotoPurchaseWindow : Window
         clear.Click += (_, _) => { cache.Clear(); clear.Content = "缓存已清除（现在有 0 张）"; };
         panel.Children.Add(clear);
         var window = new Window { Title = "识别设置", Width = 620, MaxHeight = 650, SizeToContent = SizeToContent.Height, Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } };
+        WindowChromeHelper.HideMinimizeButton(window);
         var save = new Button { Content = "保存", Style = (Style)Application.Current.FindResource("Primary"), IsDefault = true, Margin = new(0, 16, 8, 0) };
         var cancel = new Button { Content = "取消", IsCancel = true, Margin = new(0, 16, 0, 0) };
         save.Click += (_, _) =>

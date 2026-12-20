@@ -107,20 +107,43 @@ public sealed partial class StockService
         }
     }
 
-    public void UpdateProductExtras(long productId, string note, string fitModels, string? location = null)
+    public void UpdateProductExtras(long productId, string note, string fitModels, string? location = null, string? alias = null)
     {
         var cleanLocation = location?.Trim();
         if (cleanLocation != null && cleanLocation.Length > 120)
             throw new BusinessException("「放在哪」最多写 120 字，写简短好记的位置就行。");
+        var cleanAlias = alias == null ? null : ProductNameFormatter.CleanSingleLine(alias);
+        if (cleanAlias != null && cleanAlias.Length > ProductNameFormatter.MaxAliasLength)
+            throw new BusinessException($"「俗名」最多写 {ProductNameFormatter.MaxAliasLength} 字，写简短好记的叫法就行。");
         lock (gate)
         {
             using var cn = Connect(); _ = ProductById(cn, null, productId);
-            if (cleanLocation != null)
+            if (cleanLocation != null && cleanAlias != null)
+                Run(cn, null, "UPDATE Product SET Note=$n,FitModels=$f,Location=$loc,Alias=$a WHERE Id=$id",
+                    ("$n", note.Trim()), ("$f", fitModels.Trim()), ("$loc", cleanLocation), ("$a", cleanAlias), ("$id", productId));
+            else if (cleanLocation != null)
                 Run(cn, null, "UPDATE Product SET Note=$n,FitModels=$f,Location=$loc WHERE Id=$id",
                     ("$n", note.Trim()), ("$f", fitModels.Trim()), ("$loc", cleanLocation), ("$id", productId));
+            else if (cleanAlias != null)
+                Run(cn, null, "UPDATE Product SET Note=$n,FitModels=$f,Alias=$a WHERE Id=$id",
+                    ("$n", note.Trim()), ("$f", fitModels.Trim()), ("$a", cleanAlias), ("$id", productId));
             else
                 Run(cn, null, "UPDATE Product SET Note=$n,FitModels=$f WHERE Id=$id",
                     ("$n", note.Trim()), ("$f", fitModels.Trim()), ("$id", productId));
+        }
+    }
+
+    /// <summary>随时修改俗名（店里叫法），只影响显示与搜索，不影响厂家原单身份和历史单据。</summary>
+    public void UpdateProductAlias(long productId, string alias)
+    {
+        var cleanAlias = ProductNameFormatter.CleanSingleLine(alias);
+        if (cleanAlias.Length > ProductNameFormatter.MaxAliasLength)
+            throw new BusinessException($"「俗名」最多写 {ProductNameFormatter.MaxAliasLength} 字，写简短好记的叫法就行。");
+        lock (gate)
+        {
+            using var cn = Connect(); _ = ProductById(cn, null, productId);
+            Run(cn, null, "UPDATE Product SET Alias=$a WHERE Id=$id",
+                ("$a", cleanAlias), ("$id", productId));
         }
     }
 

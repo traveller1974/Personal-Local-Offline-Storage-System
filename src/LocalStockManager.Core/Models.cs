@@ -14,13 +14,13 @@ public sealed class SystemClock : IClock
 public enum DocumentKind { Opening, Purchase, Sale, Transfer, Void, Adjust }
 public enum RecordStatus { Valid, Voided }
 public enum StatusFilter { Valid, Voided, All }
-public enum DatePreset { Today, Yesterday, Last7Days, PreviousMonth, Last3Months, Last6Months, PreviousYear, Custom, Last30Days }
+public enum DatePreset { Today, Yesterday, Last7Days, PreviousMonth, Last3Months, Last6Months, PreviousYear, Custom, Last30Days, CurrentYear, Last12Months }
 public enum ProductType { Unknown, Vehicle, Battery, Charger, Accessory }
 
 public sealed record Product(long Id, string Name, string Spec, string Unit, bool Active, long Warehouse, long Store,
     ProductType Type = ProductType.Unknown, string? Color = null, string? MaterialCode = null, bool Complete = false,
     string Note = "", string? PhotoPath = null, long MissingCount = 0, string MissingNote = "", string FitModels = "",
-    string Location = "")
+    string Location = "", string Alias = "")
 {
     public long Total => Warehouse + Store;
     // 缺件只作参考标记：不扣可卖数、不拦截出货。负库存仅配件/未录全货品警告放行（取舍见规格冻结第7节）。
@@ -28,7 +28,22 @@ public sealed record Product(long Id, string Name, string Spec, string Unit, boo
     public bool IsLowStock(long threshold = Rules.LowStockThreshold) => Total <= threshold;
     public string TypeText => Rules.TypeName(Type);
     public string ColorText => Color ?? "未记录";
-    public string Display => $"{TypeText} {Name}  {Spec} {ColorText} {MaterialCode}（{Unit}）";
+    public bool HasAlias => !string.IsNullOrWhiteSpace(Alias);
+    public string ShortTitle => HasAlias ? Alias.Trim() : ProductNameFormatter.CompactTitle(Type, Name, Spec, Color);
+    public string FactorySummary => ProductNameFormatter.FactorySummary(Name, Spec, Color, MaterialCode, includeName: HasAlias);
+    public string Display
+    {
+        get
+        {
+            if (HasAlias)
+            {
+                var detail = ProductNameFormatter.FactorySummary(Name, "", Color, MaterialCode, includeName: true);
+                return detail.Length > 0 ? $"{Alias.Trim()}（{detail}）" : Alias.Trim();
+            }
+            var parts = ProductNameFormatter.FactorySummary(Name, Spec, Color, MaterialCode, includeName: true);
+            return $"{TypeText} {parts}（{Unit}）";
+        }
+    }
 }
 
 public sealed record ProductLastMovement(DateOnly Date, long Quantity, string Unit);
@@ -72,11 +87,30 @@ public sealed record DocumentLine(long ProductId, string Name, string Spec, stri
     int LineOrder = 0, int PhotoOrder = 0, string OriginalOrder = "", ProductType Type = ProductType.Unknown,
     string? Color = null, string? MaterialCode = null, string Marker = "", string RawUnit = "", string RawName = "", string ReviewNote = "")
 { public string TypeText=>Type==ProductType.Unknown?"未记录":Rules.TypeName(Type);public string ColorText=>Color??"未记录"; }
+public sealed record WholesalePartner(long Id, string Township, string StoreName, string Contact = "", string Note = "", bool Active = true, string LastUsed = "")
+{
+    public string Display => string.IsNullOrWhiteSpace(StoreName) ? Township : $"{Township} · {StoreName}";
+}
+public sealed record WholesaleStoreSummary(long? PartnerId, string Township, string StoreName, long DocumentCount,
+    long VehicleCount, long BatteryCount, long ChargerCount, long AccessoryCount, long TotalQuantity, DateOnly LastDate)
+{
+    public string StoreDisplay => string.IsNullOrWhiteSpace(StoreName) ? "未记门店名" : StoreName;
+}
+public sealed record WholesaleTownshipSummary(string Township, long DocumentCount, long StoreCount,
+    long VehicleCount, long BatteryCount, long ChargerCount, long AccessoryCount, long TotalQuantity, DateOnly LastDate,
+    IReadOnlyList<WholesaleStoreSummary> Stores);
 public sealed record DocumentRecord(string Id, string Number, DocumentKind Kind, string Channel, RecordStatus Status,
     DateOnly BusinessDate, string OccurredAt, string? OriginalId, string? VoidId, string? VoidAt, string Reason,
-    IReadOnlyList<DocumentLine> Lines, IReadOnlyList<string> Attachments);
+    IReadOnlyList<DocumentLine> Lines, IReadOnlyList<string> Attachments,
+    long? PartnerId = null, string TownshipSnapshot = "", string PartnerNameSnapshot = "")
+{
+    public string PartnerDisplay => string.IsNullOrWhiteSpace(TownshipSnapshot)
+        ? ""
+        : string.IsNullOrWhiteSpace(PartnerNameSnapshot) ? TownshipSnapshot : $"{TownshipSnapshot} · {PartnerNameSnapshot}";
+}
 public sealed record QueryFilter(DateOnly Start, DateOnly End, DocumentKind? Kind = null, string? Channel = null,
-    string Search = "", StatusFilter Status = StatusFilter.Valid, bool Inventory = false, ProductFilter? Products = null);
+    string Search = "", StatusFilter Status = StatusFilter.Valid, bool Inventory = false, ProductFilter? Products = null,
+    string? Township = null, long? PartnerId = null);
 public sealed record ProductFilter(IReadOnlyList<ProductType>? Types = null, IReadOnlyList<string>? Names = null,
     IReadOnlyList<string>? Specs = null, IReadOnlyList<string>? Colors = null, string Code = "", bool MissingColor = false);
 public sealed record PageResult<T>(IReadOnlyList<T> Items, long Count);
@@ -116,6 +150,8 @@ public static class Rules
         DatePreset.PreviousMonth => (new DateOnly(today.Year, today.Month, 1).AddMonths(-1), new DateOnly(today.Year, today.Month, 1).AddDays(-1)),
         DatePreset.Last3Months => (today.AddMonths(-3), today), DatePreset.Last6Months => (today.AddMonths(-6), today),
         DatePreset.PreviousYear => (new DateOnly(today.Year - 1, 1, 1), new DateOnly(today.Year - 1, 12, 31)),
+        DatePreset.CurrentYear => (new DateOnly(today.Year, 1, 1), today),
+        DatePreset.Last12Months => (today.AddMonths(-12), today),
         DatePreset.Last30Days => (today.AddDays(-29), today),
         _ => (today, today)
     };

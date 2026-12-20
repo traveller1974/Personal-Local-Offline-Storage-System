@@ -9,7 +9,7 @@ namespace LocalStockManager.Core;
 public sealed record ExportOptions(IReadOnlyList<string>? Columns=null,GroupFields? Group=null,bool SummaryOnly=false);
 public static class ExcelExporter
 {
-    public static readonly string[] LedgerColumns=["单据编号","发生时间","业务类型","渠道","货品名称","规格","单位","数量","状态","作废时间","作废原因","类型","颜色","物料编码","标识","行序","照片序号","原单序号","原始单位","原始名称","核对说明"];
+    public static readonly string[] LedgerColumns=["单据编号","发生时间","业务类型","渠道","货品名称","规格","单位","数量","状态","作废时间","作废原因","类型","颜色","物料编码","标识","行序","照片序号","原单序号","原始单位","原始名称","核对说明","批发乡镇","批发门店"];
     public static readonly string[] InventoryColumns=["货品名称","规格","类型","颜色","物料编码","单位","仓库","店面","合计","资料状态"];
     private const string Ns="http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private sealed record Table(string Name,IReadOnlyList<string> Headers,IEnumerable<object?[]> Rows);
@@ -20,7 +20,7 @@ public static class ExcelExporter
         {
             foreach(var r in service.Ledger(filter,token))
             {
-                var l=r.Line;object?[] values=[r.Number,r.OccurredAt,Rules.KindName(r.Kind),r.Channel,l.Name,l.Spec,l.Unit,l.Quantity,r.Status==RecordStatus.Voided?"已作废":"有效",r.VoidAt,r.Reason,l.TypeText,l.Color??"未记录",l.MaterialCode??"未记录",l.Marker,l.LineOrder,l.PhotoOrder,l.OriginalOrder,l.RawUnit,l.RawName,l.ReviewNote];
+                var l=r.Line;object?[] values=[r.Number,r.OccurredAt,Rules.KindName(r.Kind),r.Channel,l.Name,l.Spec,l.Unit,l.Quantity,r.Status==RecordStatus.Voided?"已作废":"有效",r.VoidAt,r.Reason,l.TypeText,l.Color??"未记录",l.MaterialCode??"未记录",l.Marker,l.LineOrder,l.PhotoOrder,l.OriginalOrder,l.RawUnit,l.RawName,l.ReviewNote,r.Township,r.PartnerName];
                 yield return columns.Select(c=>values[Array.IndexOf(LedgerColumns,c)]).ToArray();
             }
         }

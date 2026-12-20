@@ -35,11 +35,13 @@ public sealed partial class StockService
     private void Initialize()
     {
         using var cn = Connect(); var version = Convert.ToInt32(Scalar(cn, null, "PRAGMA user_version"));
-        if (version > 4) throw new BusinessException("数据库版本高于本软件版本，请使用较新版本打开。原数据未被更改。");
-        if (version == 4) return;
-        if (version == 3) { MigrateV4(cn,true); return; }
-        if (version == 2) { MigrateV3(cn,true); MigrateV4(cn,false); return; }
-        if (version == 1) { MigrateV2(cn,true); MigrateV3(cn,false); MigrateV4(cn,false); return; }
+        if (version > 6) throw new BusinessException("数据库版本高于本软件版本，请使用较新版本打开。原数据未被更改。");
+        if (version == 6) return;
+        if (version == 5) { MigrateV6(cn,true); return; }
+        if (version == 4) { MigrateV5(cn,true); MigrateV6(cn,false); return; }
+        if (version == 3) { MigrateV4(cn,true); MigrateV5(cn,false); MigrateV6(cn,false); return; }
+        if (version == 2) { MigrateV3(cn,true); MigrateV4(cn,false); MigrateV5(cn,false); MigrateV6(cn,false); return; }
+        if (version == 1) { MigrateV2(cn,true); MigrateV3(cn,false); MigrateV4(cn,false); MigrateV5(cn,false); MigrateV6(cn,false); return; }
         var tables = Convert.ToInt64(Scalar(cn, null, "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"));
         if (tables > 0) throw new BusinessException("无法识别数据库结构，原数据未被更改。");
         Run(cn, null, "PRAGMA journal_mode=WAL;");
@@ -62,10 +64,10 @@ public sealed partial class StockService
             INSERT INTO Metadata VALUES('Cutoff','0001-01-01');
             PRAGMA user_version=1;
             """);
-        tx.Commit(); MigrateV2(cn,false); MigrateV3(cn,false); MigrateV4(cn,false);
+        tx.Commit(); MigrateV2(cn,false); MigrateV3(cn,false); MigrateV4(cn,false); MigrateV5(cn,false); MigrateV6(cn,false);
     }
-    private const string ProductColumns="p.Id,p.Name,p.Spec,p.Unit,p.Active,b.Warehouse,b.Store,p.Type,p.Color,p.MaterialCode,p.Complete,p.Note,p.PhotoPath,p.MissingCount,p.MissingNote,p.FitModels,p.Location";
-    private static Product ReadProduct(SqliteDataReader r) => new(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetInt64(4) != 0, r.GetInt64(5), r.GetInt64(6),Enum.Parse<ProductType>(r.GetString(7)),r.IsDBNull(8)?null:r.GetString(8),r.IsDBNull(9)?null:r.GetString(9),r.GetInt64(10)!=0,r.GetString(11),r.IsDBNull(12)?null:r.GetString(12),r.GetInt64(13),r.GetString(14),r.GetString(15),r.GetString(16));
+    private const string ProductColumns="p.Id,p.Name,p.Spec,p.Unit,p.Active,b.Warehouse,b.Store,p.Type,p.Color,p.MaterialCode,p.Complete,p.Note,p.PhotoPath,p.MissingCount,p.MissingNote,p.FitModels,p.Location,p.Alias";
+    private static Product ReadProduct(SqliteDataReader r) => new(r.GetInt64(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetInt64(4) != 0, r.GetInt64(5), r.GetInt64(6),Enum.Parse<ProductType>(r.GetString(7)),r.IsDBNull(8)?null:r.GetString(8),r.IsDBNull(9)?null:r.GetString(9),r.GetInt64(10)!=0,r.GetString(11),r.IsDBNull(12)?null:r.GetString(12),r.GetInt64(13),r.GetString(14),r.GetString(15),r.GetString(16),r.GetString(17));
     private static Product ProductById(SqliteConnection cn, SqliteTransaction? tx, long id)
     {
         using var cmd = Command(cn, tx, $"SELECT {ProductColumns} FROM Product p JOIN StockBalance b ON p.Id=b.ProductId WHERE p.Id=$id", ("$id", id));
@@ -137,15 +139,28 @@ public sealed partial class StockService
     }
     public IReadOnlyList<StockImpact> Preview(DocumentKind kind, IReadOnlyList<LineInput> lines)
     { lock(gate) { using var cn=Connect(); return BuildImpacts(cn,null,kind,lines); } }
-    public string Commit(DocumentKind kind, string channel, IReadOnlyList<LineInput> lines, string submissionKey, IReadOnlyList<string>? photos=null,IReadOnlyDictionary<string,string>? photoMetadata=null)
+    public string Commit(DocumentKind kind, string channel, IReadOnlyList<LineInput> lines, string submissionKey, IReadOnlyList<string>? photos=null,IReadOnlyDictionary<string,string>? photoMetadata=null,long? partnerId=null,string reason="")
     {
         if (kind==DocumentKind.Purchase && channel!="厂家" || kind==DocumentKind.Sale && channel is not ("零售" or "批发")) throw new BusinessException("请选择有效渠道。");
+        reason=reason.Trim();
+        if (reason.Length>500) throw new BusinessException("备注最多写 500 字。");
+        if (partnerId!=null && (kind!=DocumentKind.Sale || channel!="批发")) throw new BusinessException("只有批发单才能关联乡镇门店。");
         lock(gate)
         {
             using var cn=Connect(); using var tx=cn.BeginTransaction();
             var existing=ExistingSubmission(cn,tx,submissionKey); if(existing!=null) { tx.Rollback(); RememberCommittedDocument(existing); return existing; }
+            var townshipSnapshot=""; var partnerNameSnapshot="";
+            if (partnerId!=null)
+            {
+                var partner=PartnerById(cn,tx,partnerId.Value);
+                if (!partner.Active) throw new BusinessException($"「{partner.Display}」已停用，请先启用或改选其他乡镇门店。");
+                townshipSnapshot=partner.Township;
+                partnerNameSnapshot=partner.StoreName;
+            }
             var impacts=BuildImpacts(cn,tx,kind,lines);
-            var id=WriteDocument(cn,tx,kind,channel,impacts,submissionKey,inputs:lines);
+            var id=WriteDocument(cn,tx,kind,channel,impacts,submissionKey,reason:reason,inputs:lines,partnerId:partnerId,townshipSnapshot:townshipSnapshot,partnerNameSnapshot:partnerNameSnapshot);
+            if (partnerId!=null)
+                Run(cn,tx,"UPDATE WholesalePartner SET LastUsed=$d WHERE Id=$id",("$d",Rules.DateText(clock.Today)),("$id",partnerId.Value));
             var copied=new List<string>();
             try
             {
@@ -194,19 +209,19 @@ public sealed partial class StockService
         {
             using var cn=Connect(); using var tx=cn.BeginTransaction(); var old=ExistingSubmission(cn,tx,key); if(old!=null)return old;
             var doc=GetDocument(cn,tx,id); var impacts=VoidImpacts(cn,tx,doc);
-            var reversal=WriteDocument(cn,tx,DocumentKind.Void,doc.Channel,impacts,key,id,reason,reverse:doc.Lines);
+            var reversal=WriteDocument(cn,tx,DocumentKind.Void,doc.Channel,impacts,key,id,reason,reverse:doc.Lines,partnerId:doc.PartnerId,townshipSnapshot:doc.TownshipSnapshot,partnerNameSnapshot:doc.PartnerNameSnapshot);
             Run(cn,tx,"UPDATE Document SET Status='Voided',VoidId=$v,VoidAt=$at,Reason=$r WHERE Id=$id",("$v",reversal),("$at",clock.Now.ToString("O")),("$r",reason),("$id",id));
             FaultInjector?.Invoke("BeforeCommit"); tx.Commit(); return reversal;
         }
     }
-    private string WriteDocument(SqliteConnection cn,SqliteTransaction tx,DocumentKind kind,string channel,IReadOnlyList<StockImpact> impacts,string key,string? original=null,string reason="",IReadOnlyList<LineInput>? inputs=null,IReadOnlyList<DocumentLine>? reverse=null)
+    private string WriteDocument(SqliteConnection cn,SqliteTransaction tx,DocumentKind kind,string channel,IReadOnlyList<StockImpact> impacts,string key,string? original=null,string reason="",IReadOnlyList<LineInput>? inputs=null,IReadOnlyList<DocumentLine>? reverse=null,long? partnerId=null,string townshipSnapshot="",string partnerNameSnapshot="")
     {
         var id=Guid.NewGuid().ToString("N"); var now=clock.Now; var number=$"{now:yyyyMMdd-HHmmss}-{id[..8].ToUpperInvariant()}";
         var businessDate=DateOnly.FromDateTime(now.DateTime);
         var cutoff=DateOnly.Parse((string)Scalar(cn,tx,"SELECT Value FROM Metadata WHERE Key='Cutoff'")!);
         if(businessDate<cutoff)throw new BusinessException("本机日期早于已清理的记录范围，请修正系统日期后再记账。");
-        Run(cn,tx,"INSERT INTO Document(Id,Number,Kind,Channel,Status,BusinessDate,OccurredAt,SubmissionKey,OriginalId,Reason) VALUES($id,$n,$k,$c,'Valid',$d,$at,$key,$o,$r)",
-            ("$id",id),("$n",number),("$k",kind.ToString()),("$c",channel),("$d",Rules.DateText(businessDate)),("$at",now.ToString("O")),("$key",key),("$o",original),("$r",reason));
+        Run(cn,tx,"INSERT INTO Document(Id,Number,Kind,Channel,Status,BusinessDate,OccurredAt,SubmissionKey,OriginalId,Reason,PartnerId,TownshipSnapshot,PartnerNameSnapshot) VALUES($id,$n,$k,$c,'Valid',$d,$at,$key,$o,$r,$pid,$ts,$ps)",
+            ("$id",id),("$n",number),("$k",kind.ToString()),("$c",channel),("$d",Rules.DateText(businessDate)),("$at",now.ToString("O")),("$key",key),("$o",original),("$r",reason),("$pid",partnerId),("$ts",townshipSnapshot),("$ps",partnerNameSnapshot));
         var detail=reverse?.Select(l=>l with{WarehouseDelta=-l.WarehouseDelta,StoreDelta=-l.StoreDelta}).ToList()
             ?? inputs?.Select((l,index)=>{var p=impacts.Single(i=>i.Product.Id==l.ProductId).Product;return new DocumentLine(p.Id,p.Name,p.Spec,p.Unit,l.Quantity,kind==DocumentKind.Purchase?l.Quantity:-l.Quantity,0,index+1,l.PhotoOrder,l.OriginalOrder,p.Type,p.Color,p.MaterialCode,l.Marker,l.RawUnit,l.RawName,l.ReviewNote);}).ToList()
             ?? impacts.Select((i,index)=>new DocumentLine(i.Product.Id,i.Product.Name,i.Product.Spec,i.Product.Unit,
@@ -245,12 +260,12 @@ public sealed partial class StockService
     public Product GetProduct(long id) { lock(gate) {using var cn=Connect();return ProductById(cn,null,id);} }
     private static DocumentRecord GetDocument(SqliteConnection cn,SqliteTransaction? tx,string id)
     {
-        using var cmd=Command(cn,tx,"SELECT Id,Number,Kind,Channel,Status,BusinessDate,OccurredAt,OriginalId,VoidId,VoidAt,Reason FROM Document WHERE Id=$id",("$id",id));
+        using var cmd=Command(cn,tx,"SELECT Id,Number,Kind,Channel,Status,BusinessDate,OccurredAt,OriginalId,VoidId,VoidAt,Reason,PartnerId,TownshipSnapshot,PartnerNameSnapshot FROM Document WHERE Id=$id",("$id",id));
         DocumentRecord doc;
         using(var r=cmd.ExecuteReader())
         {
             if(!r.Read()) throw new BusinessException("单据不存在或已过保留期。");
-            doc=new(r.GetString(0),r.GetString(1),Enum.Parse<DocumentKind>(r.GetString(2)),r.GetString(3),Enum.Parse<RecordStatus>(r.GetString(4)),DateOnly.Parse(r.GetString(5)),r.GetString(6),r.IsDBNull(7)?null:r.GetString(7),r.IsDBNull(8)?null:r.GetString(8),r.IsDBNull(9)?null:r.GetString(9),r.GetString(10),[],[]);
+            doc=new(r.GetString(0),r.GetString(1),Enum.Parse<DocumentKind>(r.GetString(2)),r.GetString(3),Enum.Parse<RecordStatus>(r.GetString(4)),DateOnly.Parse(r.GetString(5)),r.GetString(6),r.IsDBNull(7)?null:r.GetString(7),r.IsDBNull(8)?null:r.GetString(8),r.IsDBNull(9)?null:r.GetString(9),r.GetString(10),[],[],r.IsDBNull(11)?null:r.GetInt64(11),r.GetString(12),r.GetString(13));
         }
         var lines=new List<DocumentLine>(); using(var c=Command(cn,tx,$"SELECT {LineColumns} FROM DocumentLine l WHERE DocumentId=$id ORDER BY LineOrder",("$id",id)))
         using(var r=c.ExecuteReader()) { while(r.Read()) lines.Add(ReadLine(r)); }

@@ -73,6 +73,9 @@ public sealed class EnumEqualsConverter : IValueConverter
 public partial class MainWindow : Window
 {
     private readonly MainViewModel viewModel = null!;
+    private PhotoPurchaseWindow? photoPurchaseWindow;
+    private SettingsWindow? settingsWindow;
+    private WholesaleOrderWindow? wholesaleOrderWindow;
 
     public MainWindow()
     {
@@ -109,6 +112,28 @@ public partial class MainWindow : Window
         };
         DataContext = viewModel;
         viewModel.Refresh();
+        ApplySortSetting(UiSettings.Load(viewModel.Service.DataDirectory).AllowColumnSort);
+        UiSettings.AllowColumnSortChanged += OnAllowColumnSortChanged;
+        Closed += (_, _) =>
+        {
+            UiSettings.AllowColumnSortChanged -= OnAllowColumnSortChanged;
+            photoPurchaseWindow?.Close();
+            settingsWindow?.Close();
+            wholesaleOrderWindow?.Close();
+        };
+    }
+
+    private void OnAllowColumnSortChanged(bool allowSort) =>
+        Dispatcher.Invoke(() => ApplySortSetting(allowSort));
+
+    private void ApplySortSetting(bool allowSort)
+    {
+        ProductGrid.CanUserSortColumns = allowSort;
+        if (!allowSort)
+        {
+            CollectionViewSource.GetDefaultView(ProductGrid.ItemsSource)?.SortDescriptions.Clear();
+            foreach (var col in ProductGrid.Columns) col.SortDirection = null;
+        }
     }
 
     private Product? SelectedOrWarn()
@@ -136,11 +161,69 @@ public partial class MainWindow : Window
         if (e.Source is TabControl tabs && tabs.SelectedIndex == 1) viewModel.Query();
     }
 
-    private void OnPhotoPurchase(object sender, RoutedEventArgs e) =>
-        Run(() => new PhotoPurchaseWindow(viewModel.Service) { Owner = this }.ShowDialog() == true);
+    private void OnPhotoPurchase(object sender, RoutedEventArgs e)
+    {
+        if (photoPurchaseWindow != null)
+        {
+            if (photoPurchaseWindow.WindowState == WindowState.Minimized)
+                photoPurchaseWindow.WindowState = WindowState.Normal;
+            photoPurchaseWindow.Activate();
+            return;
+        }
+        var window = new PhotoPurchaseWindow(viewModel.Service);
+        photoPurchaseWindow = window;
+        window.Closed += (_, _) =>
+        {
+            photoPurchaseWindow = null;
+            if (window.Committed)
+            {
+                viewModel.Refresh();
+                viewModel.Query();
+            }
+        };
+        window.Show();
+    }
 
     private void OnPurchase(object sender, RoutedEventArgs e) { if (SelectedOrWarn() is { } p) Run(() => Dialogs.Purchase(this, viewModel.Service, p)); }
     private void OnSale(object sender, RoutedEventArgs e) { if (SelectedOrWarn() is { } p) Run(() => Dialogs.Sale(this, viewModel.Service, p)); }
+
+    private void OnWholesaleOrder(object sender, RoutedEventArgs e)
+    {
+        if (wholesaleOrderWindow != null)
+        {
+            if (wholesaleOrderWindow.WindowState == WindowState.Minimized)
+                wholesaleOrderWindow.WindowState = WindowState.Normal;
+            wholesaleOrderWindow.Activate();
+            return;
+        }
+        var window = new WholesaleOrderWindow(viewModel.Service, viewModel.Selected);
+        wholesaleOrderWindow = window;
+        window.Closed += (_, _) =>
+        {
+            wholesaleOrderWindow = null;
+            if (window.Committed)
+            {
+                viewModel.Refresh();
+                viewModel.Query();
+            }
+        };
+        window.Show();
+    }
+
+    private void OnCopyWholesaleWeChatText(object sender, RoutedEventArgs e)
+    {
+        var text = viewModel.GetSelectedWholesaleWeChatText();
+        if (string.IsNullOrEmpty(text)) return;
+        try
+        {
+            Clipboard.SetText(text);
+            viewModel.QueryStatus = "已复制这张批发单的微信发货清单，去微信粘贴发送就行。";
+        }
+        catch
+        {
+            MessageBox.Show(this, text, "发货清单（可手动全选复制）", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+    }
     private void OnTransfer(object sender, RoutedEventArgs e) { if (SelectedOrWarn() is { } p) Run(() => Dialogs.Transfer(this, viewModel.Service, p)); }
     private void OnAdjust(object sender, RoutedEventArgs e) { if (SelectedOrWarn() is { } p) Run(() => Dialogs.Adjust(this, viewModel.Service, p)); }
     private void OnMissing(object sender, RoutedEventArgs e) { if (SelectedOrWarn() is { } p) Run(() => Dialogs.MissingMark(this, viewModel.Service, p)); }
@@ -200,6 +283,21 @@ public partial class MainWindow : Window
     }
 
     private void OnNewProduct(object sender, RoutedEventArgs e) => Run(() => Dialogs.NewProduct(this, viewModel.Service));
+
+    private void OnNewProductMenu(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn) return;
+        var menu = new ContextMenu();
+        var itemFull = new MenuItem { Header = "新建货品（成车 / 电池 / 充电器 / 正式配件）" };
+        itemFull.Click += (_, _) => Run(() => Dialogs.NewProduct(this, viewModel.Service));
+        var itemAcc = new MenuItem { Header = "零散配件建档（只填名字与适配车型）" };
+        itemAcc.Click += (_, _) => Run(() => Dialogs.NewAccessory(this, viewModel.Service));
+        menu.Items.Add(itemFull);
+        menu.Items.Add(itemAcc);
+        menu.PlacementTarget = btn;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
     private void OnManualNewPurchase(object sender, RoutedEventArgs e) =>
         Run(() => Dialogs.NewProduct(this, viewModel.Service, "自己填单进货", "1"));
     private void OnNewProductOnly(object sender, RoutedEventArgs e) =>
@@ -217,6 +315,12 @@ public partial class MainWindow : Window
         Run(() => Dialogs.VoidDocument(this, viewModel.Service, item.Record));
     }
 
+    private void OnViewDocumentAttachments(object sender, RoutedEventArgs e)
+    {
+        if (viewModel.SelectedDocument is not { } item) return;
+        Dialogs.ShowAttachmentViewer(this, viewModel.Service, item.Record);
+    }
+
     private void OnSeedSample(object sender, RoutedEventArgs e)
     {
         try
@@ -232,13 +336,25 @@ public partial class MainWindow : Window
 
     private void OnSettings(object sender, RoutedEventArgs e)
     {
-        var window = new SettingsWindow(viewModel.Service) { Owner = this };
-        window.ShowDialog();
-        if (window.Changed)
+        if (settingsWindow != null)
         {
-            ProductPhotoLoader.ClearCache();
-            viewModel.Refresh();
-            viewModel.Query();
+            if (settingsWindow.WindowState == WindowState.Minimized)
+                settingsWindow.WindowState = WindowState.Normal;
+            settingsWindow.Activate();
+            return;
         }
+        var window = new SettingsWindow(viewModel.Service);
+        settingsWindow = window;
+        window.Closed += (_, _) =>
+        {
+            settingsWindow = null;
+            if (window.Changed)
+            {
+                ProductPhotoLoader.ClearCache();
+                viewModel.Refresh();
+                viewModel.Query();
+            }
+        };
+        window.Show();
     }
 }

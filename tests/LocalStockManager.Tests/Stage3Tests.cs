@@ -165,4 +165,45 @@ public sealed class Stage3Tests : IDisposable
             Assert.Equal(sample.RowCount, report.ActualRows);
         }
     }
+
+    [Fact] public void NumericQuantityCandidatesParticipateInSelectionAndContradictionCheck()
+    {
+        var json = """
+            {"actualQuantityColumn":true,"rows":[{"originalOrder":"1","rawName":"铅酸电池(210192740)","name":"铅酸电池","materialCode":"210192740","spec":"5×12V/22Ah","color":"","type":"Battery","sectionEvidence":"电池","rawQuantity":0,"quantityColumn":"实发","quantityCandidates":[{"header":"计划","value":15},{"header":"实发","value":0},{"header":"欠发","value":10}],"rawUnit":"PAA","marker":"A","issues":[]}],"sectionTotals":{"Vehicle":null,"Battery":0,"Charger":null,"Accessory":null},"warnings":[]}
+            """;
+        var parsed = LocalStockManager.Core.Recognition.RecognitionParser.Parse(json);
+        var row = parsed.Rows.Single();
+        Assert.Equal(3, row.QuantityCandidates.Count);
+        Assert.Equal("0", row.RawQuantity);
+        Assert.Contains(row.Issues, i => i.Contains("对不上"));
+    }
+
+    [Theory]
+    [InlineData("Vehicle", "成车", "辆", true)]
+    [InlineData("Battery", "电池", "组", true)]
+    [InlineData("Charger", "充电器", "个", true)]
+    [InlineData("Accessory", "附件", "件", true)]
+    [InlineData("Vehicle", "成车", "PAA", false)]
+    [InlineData("Battery", "电池", "PC", false)]
+    public void ChineseUnitsAcceptedForMatchingTypesAndConflictsStillFlagged(string type, string evidence, string unit, bool shouldAccept)
+    {
+        var json = $$"""
+            {"actualQuantityColumn":true,"rows":[{"originalOrder":"1","rawName":"货品","name":"货品","materialCode":"","spec":"S1","color":"","type":"{{type}}","sectionEvidence":"{{evidence}}","rawQuantity":"2","rawUnit":"{{unit}}","marker":"","issues":[]}],"sectionTotals":{"Vehicle":null,"Battery":null,"Charger":null,"Accessory":null},"warnings":[]}
+            """;
+        var row = LocalStockManager.Core.Recognition.RecognitionParser.Parse(json).Rows.Single();
+        if (shouldAccept) Assert.DoesNotContain(row.Issues, i => i.Contains("类型与原单位冲突"));
+        else Assert.Contains(row.Issues, i => i.Contains("类型与原单位冲突"));
+    }
+
+    [Fact] public void MultilineProductNameCollapsesNewlinesWhileKeepingSpecIntact()
+    {
+        var json = """
+            {"actualQuantityColumn":true,"rows":[{"originalOrder":"3","rawName":"外贸定制\nLXM2(200036397)","name":"外贸定制\nLXM2","materialCode":"200036397","spec":"60V3A\n2+2/千五","color":"极光蓝灰","type":"Vehicle","sectionEvidence":"成车","rawQuantity":"8","rawUnit":"PC","marker":"A","issues":[]}],"sectionTotals":{"Vehicle":8,"Battery":null,"Charger":null,"Accessory":null},"warnings":[]}
+            """;
+        var row = LocalStockManager.Core.Recognition.RecognitionParser.Parse(json).Rows.Single();
+        Assert.Equal("外贸定制 LXM2", row.Name);
+        Assert.Equal("200036397", row.MaterialCode);
+        Assert.Contains("\n", row.Spec);
+        Assert.Contains("\n", row.RawName);
+    }
 }

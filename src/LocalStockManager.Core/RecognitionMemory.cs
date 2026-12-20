@@ -147,11 +147,19 @@ public sealed partial class StockService
             token.ThrowIfCancellationRequested();
             var exact = MatchRecognitionProducts(row.Type, row.Name, row.Spec, row.Color, row.MaterialCode, token: token);
             if (exact.Count == 1) return new(exact, exact[0], "货品资料");
+            var cleanSpec = ProductNameFormatter.CleanSingleLine(row.Spec);
+            if (cleanSpec != row.Spec)
+            {
+                var cleanedExact = MatchRecognitionProducts(row.Type, ProductNameFormatter.CleanSingleLine(row.Name), cleanSpec, ProductNameFormatter.CleanSingleLine(row.Color), row.MaterialCode, token: token);
+                if (cleanedExact.Count == 1) return new(cleanedExact, cleanedExact[0], "货品资料");
+            }
             if (row.MaterialCode.Length > 0)
             {
                 using var cn = Connect(); using var cmd = Command(cn, null, $"SELECT {ProductColumns} FROM Product p JOIN StockBalance b ON p.Id=b.ProductId WHERE p.Active=1 AND p.Complete=1 AND p.CodeKey=$c", ("$c", Rules.ExactIdentity(row.MaterialCode)));
                 using var reader = cmd.ExecuteReader(); var coded = new List<Product>(); while (reader.Read()) coded.Add(ReadProduct(reader));
-                bool Compatible(string recognized, string actual) => recognized.Length == 0 || Rules.ExactIdentity(recognized) == Rules.ExactIdentity(actual);
+                bool Compatible(string recognized, string actual) =>
+                    recognized.Length == 0 ||
+                    Rules.ExactIdentity(ProductNameFormatter.CleanSingleLine(recognized)) == Rules.ExactIdentity(ProductNameFormatter.CleanSingleLine(actual));
                 if (coded.Count == 1 && (row.Type == ProductType.Unknown || row.Type == coded[0].Type) &&
                     Compatible(row.Name, coded[0].Name) && Compatible(row.Spec, coded[0].Spec) && Compatible(row.Color, coded[0].Color ?? ""))
                     return new(coded, coded[0], "货品编码");
@@ -171,8 +179,9 @@ public sealed partial class StockService
                 }
             }
             catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException or JsonException) { }
-            // 配件宽松：允许只有型号（在名称或规格位），唯一命中直接选定，不要求资料完整。
-            if (row.Type == ProductType.Accessory && (row.Spec.Length > 0 || row.Name.Length > 0))
+            // 配件宽松匹配：仅限无编码无颜色的简易配件，且不拿泛称“附件”/“配件”盲目归并。
+            if (row.Type == ProductType.Accessory && row.MaterialCode.Length == 0 && row.Color.Length == 0 &&
+                (!ProductNameFormatter.IsGenericAccessoryName(row.Name) || row.Spec.Length > 0))
             {
                 var model = row.Spec.Length > 0 ? row.Spec : row.Name;
                 using var cn = Connect(); using var cmd = Command(cn, null, $"SELECT {ProductColumns} FROM Product p JOIN StockBalance b ON p.Id=b.ProductId WHERE p.Active=1 AND p.Type='Accessory' AND (p.NameKey=$m OR p.SpecKey=$e)", ("$m", Rules.Identity(model)), ("$e", Rules.ExactIdentity(model)));

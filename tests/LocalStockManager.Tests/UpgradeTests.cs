@@ -87,5 +87,14 @@ public sealed class UpgradeTests : IDisposable
         using(var cn=new SqliteConnection($"Data Source={s.DatabasePath};Pooling=False")){cn.Open();using var cmd=cn.CreateCommand();cmd.CommandText="UPDATE Document SET OccurredAt=CASE Id WHEN $first THEN '2026-10-05T10:00:00+08:00' ELSE '2026-10-05T07:00:00-07:00' END WHERE Id IN($first,$later)";cmd.Parameters.AddWithValue("$first",first);cmd.Parameters.AddWithValue("$later",later);cmd.ExecuteNonQuery();}
         var filter=new QueryFilter(clock.Today,clock.Today);Assert.Equal(later,s.QueryPage(filter).Items[0].Id);Assert.Equal(2,s.Ledger(filter).First().Line.Quantity);
     }
+    [Fact] public void MigrationSucceedsWhenReferencedLegacyPhotoIsMissing()
+    {
+        V1();
+        File.Delete(Path.Combine(Data,"photos","v1.png"));
+        var service=new StockService(Data,clock);
+        Assert.Equal(18,service.GetProduct(42).Total);
+        Assert.Single(Directory.GetFiles(Path.Combine(root,"ProtectionBackups"),"*.stockbackup"));
+        service.ValidateIntegrity();
+    }
     public void Dispose(){if(Directory.Exists(root))Directory.Delete(root,true);}
 }

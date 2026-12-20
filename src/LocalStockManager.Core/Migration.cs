@@ -106,6 +106,62 @@ public sealed partial class StockService
         finally { Run(cn, null, "PRAGMA foreign_keys=ON"); }
     }
 
+    // v5：给货品增加独立「俗名（Alias）」字段（默认空串，可随时修改且不锁账，不影响厂家原单身份）。
+    private void MigrateV5(SqliteConnection cn, bool protect)
+    {
+        if (protect) ProtectionBackup(cn, "before-v5");
+        Run(cn, null, "PRAGMA foreign_keys=OFF");
+        try
+        {
+            using var tx = cn.BeginTransaction();
+            Run(cn, tx, """
+                ALTER TABLE Product ADD COLUMN Alias TEXT NOT NULL DEFAULT '';
+                PRAGMA user_version=5;
+                """);
+            FaultInjector?.Invoke("BeforeMigrationCommit");
+            using(var check=Command(cn,tx,"PRAGMA foreign_key_check")) using(var r=check.ExecuteReader())
+                if(r.Read()) throw new BusinessException("迁移关联检查失败，已回滚。");
+            tx.Commit();
+        }
+        finally { Run(cn, null, "PRAGMA foreign_keys=ON"); }
+    }
+
+    // v6：新增乡镇批发门店档案表 WholesalePartner，并给 Document 增加批发快照字段（PartnerId/TownshipSnapshot/PartnerNameSnapshot）。
+    private void MigrateV6(SqliteConnection cn, bool protect)
+    {
+        if (protect) ProtectionBackup(cn, "before-v6");
+        Run(cn, null, "PRAGMA foreign_keys=OFF");
+        try
+        {
+            using var tx = cn.BeginTransaction();
+            Run(cn, tx, """
+                CREATE TABLE WholesalePartner(
+                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    Township TEXT NOT NULL,
+                    StoreName TEXT NOT NULL DEFAULT '',
+                    Contact TEXT NOT NULL DEFAULT '',
+                    Note TEXT NOT NULL DEFAULT '',
+                    TownshipKey TEXT NOT NULL,
+                    StoreNameKey TEXT NOT NULL DEFAULT '',
+                    Active INTEGER NOT NULL DEFAULT 1 CHECK(Active IN(0,1)),
+                    LastUsed TEXT NOT NULL DEFAULT '',
+                    UNIQUE(TownshipKey, StoreNameKey)
+                );
+                CREATE INDEX IX_Partner_Active ON WholesalePartner(Active, LastUsed, Township, StoreName);
+                ALTER TABLE Document ADD COLUMN PartnerId INTEGER NULL REFERENCES WholesalePartner(Id);
+                ALTER TABLE Document ADD COLUMN TownshipSnapshot TEXT NOT NULL DEFAULT '';
+                ALTER TABLE Document ADD COLUMN PartnerNameSnapshot TEXT NOT NULL DEFAULT '';
+                CREATE INDEX IX_Document_Wholesale ON Document(Channel, TownshipSnapshot, BusinessDate, Status);
+                PRAGMA user_version=6;
+                """);
+            FaultInjector?.Invoke("BeforeMigrationCommit");
+            using(var check=Command(cn,tx,"PRAGMA foreign_key_check")) using(var r=check.ExecuteReader())
+                if(r.Read()) throw new BusinessException("迁移关联检查失败，已回滚。");
+            tx.Commit();
+        }
+        finally { Run(cn, null, "PRAGMA foreign_keys=ON"); }
+    }
+
     private void ProtectionBackup(SqliteConnection source, string label)
     {
         var folder=Path.Combine(Path.GetDirectoryName(DataDirectory)!,"ProtectionBackups"); Directory.CreateDirectory(folder);
@@ -116,10 +172,18 @@ public sealed partial class StockService
             { target.Open(); source.BackupDatabase(target); }
             var version=Convert.ToInt32(Scalar(source,null,"PRAGMA user_version"));
             var photoSql=version>=3
-                ?"SELECT Path FROM Attachment UNION SELECT PhotoPath FROM Product WHERE PhotoPath IS NOT NULL"
-                :"SELECT Path FROM Attachment";
+                ?"SELECT Path FROM Attachment WHERE Path IS NOT NULL AND Path <> '' UNION SELECT PhotoPath FROM Product WHERE PhotoPath IS NOT NULL AND PhotoPath <> ''"
+                :"SELECT Path FROM Attachment WHERE Path IS NOT NULL AND Path <> ''";
             using(var cmd=Command(source,null,photoSql)) using(var r=cmd.ExecuteReader())
-                while(r.Read()) { var relative=r.GetString(0);var target=Path.Combine(temp,relative);Directory.CreateDirectory(Path.GetDirectoryName(target)!);File.Copy(ManagedPath(relative),target); }
+                while(r.Read())
+                {
+                    var relative=r.GetString(0);
+                    var sourcePath=ManagedPath(relative);
+                    if(!File.Exists(sourcePath))continue;
+                    var target=Path.Combine(temp,relative);
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    File.Copy(sourcePath,target);
+                }
             var files=Directory.GetFiles(temp,"*",SearchOption.AllDirectories).ToDictionary(f=>Path.GetRelativePath(temp,f).Replace('\\','/'),Hash);
             File.WriteAllText(Path.Combine(temp,"manifest.json"),JsonSerializer.Serialize(new BackupManifest(version,files)));
             ZipFile.CreateFromDirectory(temp,Path.Combine(folder,$"{clock.Now:yyyyMMdd-HHmmss}-{label}-{Guid.NewGuid():N}.stockbackup"));

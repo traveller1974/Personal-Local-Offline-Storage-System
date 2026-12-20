@@ -32,7 +32,7 @@ public sealed class SettingsWindow : Window
         Height = 660;
         MinWidth = 640;
         MinHeight = 520;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Closed += (_, _) =>
         {
             exportCts?.Cancel();
@@ -82,12 +82,87 @@ public sealed class SettingsWindow : Window
         outer.Children.Add(bottomBar);
 
         var cards = new StackPanel();
+        cards.Children.Add(InterfaceSection());
+        cards.Children.Add(WholesaleSection());
         cards.Children.Add(PracticeSection());
         cards.Children.Add(BackupSection());
         cards.Children.Add(RecognitionSection());
         outer.Children.Add(new ScrollViewer { Content = cards, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
 
         Content = outer;
+    }
+
+    private Border InterfaceSection()
+    {
+        var card = MakeCard("界面与操作习惯", out var panel);
+        panel.Children.Add(new TextBlock
+        {
+            Text = "关闭后，点击表格最上面一行的表头不会改变货品顺序，防止误点找不到货；主页面和拍照进货页会同时生效。",
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 16,
+            Foreground = (Brush)Application.Current.FindResource("Muted")
+        });
+
+        var ui = UiSettings.Load(service.DataDirectory);
+        var group = "AllowColumnSort_" + Guid.NewGuid().ToString("N");
+        var choiceStyle = (Style)Application.Current.FindResource("ChoiceButton");
+        var disallowBtn = new RadioButton
+        {
+            Content = "不允许点表头排序（推荐）",
+            GroupName = group,
+            Style = choiceStyle,
+            IsChecked = !ui.AllowColumnSort,
+            Margin = new(0, 10, 12, 0)
+        };
+        var allowBtn = new RadioButton
+        {
+            Content = "允许点表头排序",
+            GroupName = group,
+            Style = choiceStyle,
+            IsChecked = ui.AllowColumnSort,
+            Margin = new(0, 10, 0, 0)
+        };
+
+        void Apply(bool allow)
+        {
+            ui.AllowColumnSort = allow;
+            ui.Save(service.DataDirectory);
+            status.Text = allow
+                ? "已允许点击表头排序（主页面和拍照进货页同时生效）。"
+                : "已禁止点击表头排序，主页面和拍照进货页已恢复默认顺序。";
+        }
+
+        disallowBtn.Checked += (_, _) => Guard(() => Apply(false));
+        allowBtn.Checked += (_, _) => Guard(() => Apply(true));
+
+        var row = new WrapPanel();
+        row.Children.Add(disallowBtn);
+        row.Children.Add(allowBtn);
+        panel.Children.Add(row);
+        return card;
+    }
+
+    private Border WholesaleSection()
+    {
+        var card = MakeCard("乡镇批发门店", out var panel);
+        panel.Children.Add(new TextBlock
+        {
+            Text = "维护常来的乡镇和下级门店名单；停用门店不会删除历史批发单，修改名字也不会改变过去的乡镇统计。",
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 16,
+            Foreground = (Brush)Application.Current.FindResource("Muted")
+        });
+        var row = new WrapPanel { Margin = new(0, 4, 0, 0) };
+        Btn(row, "管理乡镇门店档案", () =>
+        {
+            if (WholesaleDialog.ManagePartners(this, service))
+            {
+                Changed = true;
+                status.Text = "乡镇门店档案已更新。";
+            }
+        }, primary: true);
+        panel.Children.Add(row);
+        return card;
     }
 
     private static Border MakeCard(string title, out StackPanel body)
@@ -411,6 +486,7 @@ public sealed class SettingsWindow : Window
         panel.Children.Add(modalStatus);
 
         var window = new Window { Title = "记住的核对记录", Width = 740, SizeToContent = SizeToContent.Height, Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        WindowChromeHelper.HideMinimizeButton(window);
         var btnRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new(0, 12, 0, 0) };
         var toggle = new Button { Content = "停用 / 重新启用选中的" };
         toggle.Click += (_, _) =>

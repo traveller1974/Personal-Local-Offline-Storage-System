@@ -24,7 +24,6 @@ public static class ImagePrep
         image.BeginInit();
         image.StreamSource = ms;
         image.CacheOption = BitmapCacheOption.OnLoad;
-        image.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
         if (decodePixelWidth is > 0) image.DecodePixelWidth = decodePixelWidth.Value;
         image.EndInit();
         image.Freeze();

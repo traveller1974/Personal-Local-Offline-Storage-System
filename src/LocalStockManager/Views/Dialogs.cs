@@ -79,7 +79,8 @@ public static class Dialogs
             MaxHeight = 650,
             SizeToContent = SizeToContent.Height,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            FontSize = 18
+            FontSize = 18,
+            ResizeMode = ResizeMode.NoResize
         };
         private readonly StackPanel panel = new();
         private Control? firstInput;
@@ -387,6 +388,7 @@ public static class Dialogs
         closeButton.Click += (_, _) => window.Close();
 
         RefreshView();
+        WindowChromeHelper.HideMinimizeButton(window);
         window.ShowDialog();
         return changed;
     }
@@ -508,10 +510,10 @@ public static class Dialogs
 
     public static bool Sale(Window owner, StockService service, Product product)
     {
-        var form = new Form("出货").Build();
-        form.AddElement(CreateProductHeaderCard(form.Window, service, product, $"仓库 {product.Warehouse}，店面 {product.Store}（出货优先扣仓库）"));
-        var channel = form.Choice("卖给谁", "零售", "批发");
-        var qty = form.Field("卖了多少", "1");
+        var form = new Form("零售出货").Build();
+        form.AddElement(CreateProductHeaderCard(form.Window, service, product, $"仓库 {product.Warehouse}，店面 {product.Store}（出货优先扣仓库；要批发请点主页「乡镇批发」）"));
+        var qty = form.Field("卖了多少（零售）", "1");
+        var reason = form.Field("备注 / 收据号（选填）");
         return form.Show(owner, () =>
         {
             var amount = Quantity(qty);
@@ -527,7 +529,7 @@ public static class Dialogs
                     throw new BusinessException("没卖出，账没变。可以改小数量，或先关掉这个窗口，点「仓库↔店面调拨」把货搬回仓库再卖。");
                 service.Transfer(latest.Id, need, warehouseToStore: false, Key());
             }
-            service.Commit(DocumentKind.Sale, channel.SelectedItem, [new(product.Id, amount)], Key());
+            service.Commit(DocumentKind.Sale, "零售", [new(product.Id, amount)], Key(), reason: reason.Text.Trim());
             var after = service.GetProduct(product.Id);
             return after.Warehouse < 0 ? $"提醒：仓库已经卖到 {after.Warehouse} 了，记得补录进货或盘点。" : null;
         });
@@ -636,8 +638,9 @@ public static class Dialogs
         photoButtons.Children.Add(viewLarge);
         form.AddElement(photoButtons);
 
+        var alias = form.Field("俗名 / 店里叫法（优先显示，如：路行M3 亮红 带尾箱、60V22A 电池，随时可改）", product.Alias);
         var location = form.Field("放在哪（比如：靠墙第二排、后院、店门口，没有可空着）", product.Location);
-        var note = form.Field("备注 / 俗称（可写平时叫法，比如：圆大灯那个、带尾箱的，搜俗称就能找到）", product.Note);
+        var note = form.Field("备注（其他补充说明，比如：少反光镜，可空着）", product.Note);
         var fit = form.Field("适配车型（多种车用顿号“、”隔开，搜车型也能找到）", product.FitModels);
         var active = new CheckBox
         {
@@ -649,7 +652,7 @@ public static class Dialogs
 
         var saved = form.Show(owner, () =>
         {
-            service.UpdateProductExtras(product.Id, note.Text, fit.Text, location.Text);
+            service.UpdateProductExtras(product.Id, note.Text, fit.Text, location.Text, alias.Text);
             if ((active.IsChecked == true) != product.Active)
                 service.UpdateProduct(product.Id, product.Name, product.Spec, active.IsChecked == true);
             return null;
@@ -711,8 +714,9 @@ public static class Dialogs
         var color = form.Field("颜色（电池和充电器不用填）");
         var code = form.Field("编码（没有可空着）");
         var qty = form.Field("先进多少（可以先填 0）", defaultQuantity);
+        var alias = form.Field("俗名 / 店里叫法（优先显示，如：路行M3 红 带尾箱，可空着）");
         var location = form.Field("放在哪（比如：靠墙第二排、后院、店门口，可空着）");
-        var note = form.Field("备注 / 俗称（可写平时叫法，比如：圆大灯那个，可空着）");
+        var note = form.Field("备注（其他补充说明，可空着）");
         var getPhoto = AddOptionalPhotoPicker(form);
         void SyncColorState()
         {
@@ -733,8 +737,8 @@ public static class Dialogs
             if (photoCheck.IsProblem)
                 throw new BusinessException(photoCheck.DetailMessage);
             var productId = service.PurchaseNewProduct(types[type.SelectedIndex], name.Text, spec.Text, color.Text, code.Text, Quantity(qty), submitKey);
-            if (!string.IsNullOrWhiteSpace(location.Text) || !string.IsNullOrWhiteSpace(note.Text))
-                service.UpdateProductExtras(productId, note.Text, "", location.Text);
+            if (!string.IsNullOrWhiteSpace(location.Text) || !string.IsNullOrWhiteSpace(note.Text) || !string.IsNullOrWhiteSpace(alias.Text))
+                service.UpdateProductExtras(productId, note.Text, "", location.Text, alias.Text);
             var photo = getPhoto();
             if (!string.IsNullOrWhiteSpace(photo))
                 service.SetProductPhoto(productId, photo);
@@ -747,8 +751,9 @@ public static class Dialogs
         var form = new Form("配件建档").Build();
         form.Note("配件只要写型号或名字，别的信息以后慢慢补。", muted: true);
         var name = form.Field("型号 / 名字");
+        var alias = form.Field("俗名 / 店里叫法（优先显示，如：M3靠背 亮红，可空着）");
         var location = form.Field("放在哪（比如：货架二层、工具箱，可空着）");
-        var note = form.Field("备注 / 俗称（可写平时叫法或干嘛用，搜备注就能找到）");
+        var note = form.Field("备注（其他补充说明，可空着）");
         var fit = form.Field("能装什么车（知道再填，搜车型也能找到）");
         var qty = form.Field("仓库有几件", "0");
         var getPhoto = AddOptionalPhotoPicker(form);
@@ -758,8 +763,8 @@ public static class Dialogs
             if (location.Text.Trim().Length > 120)
                 throw new BusinessException("「放在哪」最多写 120 字，写简短好记的位置就行。");
             var accId = service.CreateAccessory(name.Text, note.Text, fit.Text, Quantity(qty), 0, photoSource: getPhoto(), key: submitKey);
-            if (!string.IsNullOrWhiteSpace(location.Text))
-                service.UpdateProductExtras(accId, note.Text, fit.Text, location.Text);
+            if (!string.IsNullOrWhiteSpace(location.Text) || !string.IsNullOrWhiteSpace(alias.Text))
+                service.UpdateProductExtras(accId, note.Text, fit.Text, location.Text, alias.Text);
             return null;
         }, "建好配件", "取消，不建了");
     }
@@ -804,12 +809,93 @@ public static class Dialogs
         }, "确认作废这笔", "点错了，不作废", danger: true);
     }
 
+    /// <summary>查看进货单原单照片（支持多张切换）。</summary>
+    public static void ShowAttachmentViewer(Window owner, StockService service, DocumentRecord doc)
+    {
+        if (doc.Attachments.Count == 0)
+        {
+            MessageBox.Show(owner, "这张单据没有附带原单照片。", "没有照片", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var index = 0;
+        var title = new TextBlock { FontSize = 18, FontWeight = FontWeights.Bold };
+        var img = new Image { Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var placeholder = new TextBlock { FontSize = 17, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new(24) };
+        var host = new Border
+        {
+            Background = (Brush)Application.Current.FindResource("SubtleSurface"),
+            BorderBrush = (Brush)Application.Current.FindResource("Line"),
+            BorderThickness = new(1),
+            CornerRadius = new(10),
+            Padding = new(10),
+            MinHeight = 400
+        };
+        var prevBtn = new Button { Content = "上一张", Margin = new(0, 12, 8, 0) };
+        var nextBtn = new Button { Content = "下一张", Margin = new(0, 12, 8, 0) };
+        var closeBtn = new Button { Content = "关闭", IsCancel = true, Margin = new(0, 12, 0, 0) };
+
+        void Refresh()
+        {
+            title.Text = $"原单照片（第 {index + 1} / {doc.Attachments.Count} 张） · {DocumentDisplay.FormatCategorySummary(doc.Lines)}";
+            prevBtn.IsEnabled = index > 0;
+            nextBtn.IsEnabled = index < doc.Attachments.Count - 1;
+            var display = ProductPhotoLoader.Load(service, doc.Attachments[index], ProductPhotoLoader.ViewerWidth);
+            if (display.HasImage)
+            {
+                img.Source = display.Image;
+                host.Child = img;
+            }
+            else
+            {
+                placeholder.Text = display.DetailMessage;
+                placeholder.Foreground = PhotoForegroundBrush(display);
+                host.Child = placeholder;
+            }
+        }
+
+        prevBtn.Click += (_, _) => { if (index > 0) { index--; Refresh(); } };
+        nextBtn.Click += (_, _) => { if (index < doc.Attachments.Count - 1) { index++; Refresh(); } };
+
+        var root = new Grid { Margin = new(16) };
+        root.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new() { Height = new(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        title.Margin = new(0, 0, 0, 10);
+        Grid.SetRow(title, 0);
+        Grid.SetRow(host, 1);
+        var footer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        if (doc.Attachments.Count > 1) { footer.Children.Add(prevBtn); footer.Children.Add(nextBtn); }
+        footer.Children.Add(closeBtn);
+        Grid.SetRow(footer, 2);
+        root.Children.Add(title);
+        root.Children.Add(host);
+        root.Children.Add(footer);
+
+        var window = new Window
+        {
+            Title = "查看原单照片",
+            Width = 900,
+            Height = 700,
+            MinWidth = 640,
+            MinHeight = 500,
+            Owner = owner,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = root
+        };
+        closeBtn.Click += (_, _) => window.Close();
+        Refresh();
+        WindowChromeHelper.HideMinimizeButton(window);
+        window.ShowDialog();
+    }
+
     private static string FormatDocLabel(DocumentRecord d, DateOnly today)
     {
         var time = DateTimeOffset.TryParse(d.OccurredAt, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var dto)
             ? (DateOnly.FromDateTime(dto.ToLocalTime().DateTime) == today ? $"今天 {dto.ToLocalTime():HH:mm}" : $"{dto.ToLocalTime():MM-dd HH:mm}")
             : d.Number;
-        return $"[{time}] {Rules.KindName(d.Kind)}（{d.Channel}）" +
-               string.Join("；", d.Lines.Select(l => $"{l.Name} {l.Spec}×{l.Quantity}".Trim()));
+        var summary = d.Lines.Count > 1
+            ? $"{DocumentDisplay.FormatCategorySummary(d.Lines)}（共 {d.Lines.Count} 项）"
+            : string.Join("；", d.Lines.Select(l => $"{DocumentDisplay.FormatLineTitle(l, null)} ×{l.Quantity}".Trim()));
+        return $"[{time}] {Rules.KindName(d.Kind)}（{d.Channel}）{summary}";
     }
 }

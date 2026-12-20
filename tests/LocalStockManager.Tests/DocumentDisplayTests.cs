@@ -24,6 +24,20 @@ public sealed class DocumentDisplayTests
         Assert.Equal(new DateOnly(2027, 1, 10), end);
     }
 
+    [Fact]
+    public void 今年与上一年和过去12个月日期范围正确()
+    {
+        var dec2026 = new DateOnly(2026, 12, 20);
+        Assert.Equal((new DateOnly(2026, 1, 1), dec2026), Rules.Dates(DatePreset.CurrentYear, dec2026));
+        Assert.Equal((new DateOnly(2025, 1, 1), new DateOnly(2025, 12, 31)), Rules.Dates(DatePreset.PreviousYear, dec2026));
+        Assert.Equal((new DateOnly(2025, 12, 20), dec2026), Rules.Dates(DatePreset.Last12Months, dec2026));
+
+        var feb2027 = new DateOnly(2027, 2, 10);
+        Assert.Equal((new DateOnly(2027, 1, 1), feb2027), Rules.Dates(DatePreset.CurrentYear, feb2027));
+        Assert.Equal((new DateOnly(2026, 1, 1), new DateOnly(2026, 12, 31)), Rules.Dates(DatePreset.PreviousYear, feb2027));
+        Assert.Equal((new DateOnly(2026, 2, 10), feb2027), Rules.Dates(DatePreset.Last12Months, feb2027));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]

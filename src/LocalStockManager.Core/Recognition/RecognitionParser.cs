@@ -48,10 +48,18 @@ public static class RecognitionParser
                 var suffix=Regex.Match(original,@"^(?<name>.+)[（(](?<code>[0-9]+)[）)]\s*$",RegexOptions.Singleline);
                 if(suffix.Success)
                 {if(code.Length>0&&code!=suffix.Groups["code"].Value)issues.Add("物料编码与名称括号不一致");code=suffix.Groups["code"].Value;name=suffix.Groups["name"].Value.Trim();}
+                name=Regex.Replace(name,@"\s*[\r\n]+\s*"," ").Trim();
                 var color=S("color");var unit=S("rawUnit").Trim();var evidence=S("sectionEvidence");
                 if(type is RecognitionProductType.Battery or RecognitionProductType.Charger && color.Length>0)issues.Add("无颜色类型出现颜色文字，请核对列错位并人工修正");
-                var expected=type switch{RecognitionProductType.Vehicle or RecognitionProductType.Charger=>"PC",RecognitionProductType.Battery=>"PAA",RecognitionProductType.Accessory=>"Z1",_=>""};
-                if(unit!=expected||type==RecognitionProductType.Unknown)issues.Add("类型与原单位冲突或未知，必须人工确认");
+                var unitOk=type switch
+                {
+                    RecognitionProductType.Vehicle=>unit is "PC" or "辆" or "台",
+                    RecognitionProductType.Battery=>unit is "PAA" or "组" or "套" or "块",
+                    RecognitionProductType.Charger=>unit is "PC" or "个" or "件" or "台",
+                    RecognitionProductType.Accessory=>unit is "Z1" or "件" or "个" or "套" or "付" or "副" or "条" or "对" or "只" or "支" or "把" or "盒" or "包",
+                    _=>false
+                };
+                if(!unitOk||type==RecognitionProductType.Unknown)issues.Add("类型与原单位冲突或未知，必须人工确认");
                 if(type==RecognitionProductType.Vehicle&&name.Contains("充电")||type==RecognitionProductType.Charger&&name.Contains("电池")||type==RecognitionProductType.Battery&&name.Contains("充电"))issues.Add("名称与类型冲突");
                 var sectionTypes=new[]{(Label:"成车",Type:RecognitionProductType.Vehicle),(Label:"电池",Type:RecognitionProductType.Battery),(Label:"充电器",Type:RecognitionProductType.Charger),(Label:"附件",Type:RecognitionProductType.Accessory)}.Where(s=>evidence.Contains(s.Label,StringComparison.Ordinal)).Select(s=>s.Type).Distinct().ToList();
                 if(sectionTypes.Count>1||sectionTypes.Count==1&&sectionTypes[0]!=type)issues.Add("分区依据与货物类型冲突，必须人工确认");
@@ -64,8 +72,8 @@ public static class RecognitionParser
                 if(row.TryGetProperty("quantityCandidates",out var choices) && choices.ValueKind == JsonValueKind.Array)
                     foreach(var candidate in choices.EnumerateArray().Take(10))
                         if(candidate.ValueKind == JsonValueKind.Object && candidate.TryGetProperty("header",out var h) && h.ValueKind == JsonValueKind.String &&
-                           candidate.TryGetProperty("value",out var v) && v.ValueKind == JsonValueKind.String)
-                            candidates.Add(new(h.GetString()!,v.GetString()!));
+                           candidate.TryGetProperty("value",out var v) && v.ValueKind is JsonValueKind.String or JsonValueKind.Number)
+                            candidates.Add(new(h.GetString()!,v.ValueKind==JsonValueKind.String?v.GetString()!:v.GetRawText()));
                 var column = row.TryGetProperty("quantityColumn",out var col) && col.ValueKind == JsonValueKind.String ? col.GetString()! : "";
                 (raw,column)=SelectActualQuantity(raw,column,candidates,actual,issues);
                 if(!Quantity(raw,out _))issues.Add("实发数量缺失或不是有效的非负整数，请人工修正");
