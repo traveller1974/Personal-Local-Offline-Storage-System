@@ -1,0 +1,25 @@
+# Build output
+build/
+artifacts/
+.vs/
+CMakeUserPresets.json
+*.obj
+*.exe
+*.lib
+*.pdb
+*.ilk
+*.exp
+*.res
+*.zip
+
+# Local data and secrets - never commit
+Data/
+Settings/
+AutoBackups/
+Temp/
+*.db
+*.sqlite
+*.sqlite3
+*.stockbackup
+*.dpapi
+recognition.json
